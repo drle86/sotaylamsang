@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Lâm Sàng" />
+  <title>Sổ Tay Lâm Sàng</title>
+  <style>
+    :root {
+      --bg: #f2f4f7;
+      --card: #ffffff;
+      --primary: #0f62fe;
+      --primary-soft: #e8f0fe;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --ok-bg: #defbe6;
+      --ok-text: #0e6027;
+      --warn-bg: #fff1c2;
+      --warn-text: #734b00;
+      --danger-bg: #ffd7d9;
+      --danger-text: #a2191f;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: calc(76px + env(safe-area-inset-bottom));
+    }
+
+    /* Top Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .back-btn {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      background: none;
+      border: none;
+      color: var(--primary);
+      font-size: 16px;
+      font-weight: 600;
+      padding: 4px 0;
+      cursor: pointer;
+    }
+
+    .header-title {
+      font-size: 19px;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .search-wrap {
+      margin-top: 10px;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      font-size: 15px;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--primary);
+      background: #fff;
+    }
+
+    /* Main Container */
+    main {
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 14px 16px;
+    }
+
+    /* List Cards */
+    .item-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+
+    .item-card:active {
+      background: #f9fafb;
+      transform: scale(0.99);
+    }
+
+    .item-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0 0 4px 0;
+    }
+
+    .item-sub {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .chevron {
+      color: #9ca3af;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    /* Detail View Cards */
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0 0 4px 0;
+    }
+
+    .card-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      line-height: 1.4;
+    }
+
+    .opt-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .opt-btn {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.35;
+      cursor: pointer;
+    }
+
+    .opt-btn.selected {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+
+    .opt-pt {
+      flex: 0 0 auto;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #eef1f5;
+      color: var(--muted);
+    }
+
+    .opt-btn.selected .opt-pt {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      background: #fff;
+    }
+
+    .check-item.checked {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+    }
+
+    .check-item input {
+      margin-top: 2px;
+      width: 19px;
+      height: 19px;
+      accent-color: var(--primary);
+    }
+
+    .result-box {
+      border-radius: 14px;
+      padding: 15px;
+      margin-top: 14px;
+      border: 1px solid var(--border);
+      background: var(--card);
+    }
+
+    .result-box.ok { background: var(--ok-bg); color: var(--ok-text); border-color: #a7f0ba; }
+    .result-box.warn { background: var(--warn-bg); color: var(--warn-text); border-color: #fddc69; }
+    .result-box.danger { background: var(--danger-bg); color: var(--danger-text); border-color: #ffb3b8; }
+
+    .res-title {
+      font-size: 17px;
+      font-weight: 800;
+      margin-bottom: 6px;
+      line-height: 1.35;
+    }
+
+    .res-detail {
+      font-size: 14px;
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
+
+    .action-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-action {
+      flex: 1;
+      padding: 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(0,0,0,0.15);
+      background: rgba(255,255,255,0.9);
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .step-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--primary);
+      margin: 0 0 6px 0;
+    }
+
+    .step-body {
+      font-size: 14.5px;
+      line-height: 1.5;
+      white-space: pre-line;
+      margin: 0;
+    }
+
+    .ref-note {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 10px;
+      line-height: 1.4;
+    }
+
+    /* iOS Bottom Tab Bar */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      display: flex;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .nav-btn {
+      flex: 1;
+      border: none;
+      background: none;
+      padding: 10px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .nav-btn.active {
+      color: var(--primary);
+    }
+
+    .nav-icon {
+      font-size: 18px;
+      line-height: 1;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-row">
+    <button id="backBtn" class="back-btn" onclick="goBack()">‹ Danh sách</button>
+    <h1 id="headerTitle" class="header-title">Bảng điểm lâm sàng</h1>
+    <div style="width: 60px;"></div>
+  </div>
+  <div id="searchWrap" class="search-wrap">
+    <input type="text" id="searchInput" class="search-input" placeholder="Tìm trong mục này..." oninput="renderList()" />
+  </div>
+</header>
+
+<main id="appMain"></main>
+
+<nav class="bottom-nav">
+  <button class="nav-btn active" data-tab="bangdiem" onclick="switchProject('bangdiem')">
+    <span class="nav-icon">🧮</span>
+    <span>Bảng điểm</span>
+  </button>
+  <button class="nav-btn" data-tab="chandoan" onclick="switchProject('chandoan')">
+    <span class="nav-icon">🩺</span>
+    <span>Chẩn đoán</span>
+  </button>
+  <button class="nav-btn" data-tab="phacdo" onclick="switchProject('phacdo')">
+    <span class="nav-icon">📋</span>
+    <span>Phác đồ</span>
+  </button>
+</nav>
+
+<!-- Nạp 3 dự án dữ liệu tách biệt -->
+<script src="data-bangdiem.js"></script>
+<script src="data-chandoan.js"></script>
+<script src="data-phacdo.js"></script>
+
+<script>
+  let currentProject = 'bangdiem'; // 'bangdiem' | 'chandoan' | 'phacdo'
+  let currentItemId = null;
+  let scoreState = {};
+  let diagState = { mandatory: false, criteria: {} };
+
+  const PROJECT_TITLES = {
+    bangdiem: 'Bảng điểm lâm sàng',
+    chandoan: 'Tiêu chuẩn chẩn đoán',
+    phacdo: 'Phác đồ điều trị'
+  };
+
+  function switchProject(proj) {
+    currentProject = proj;
+    currentItemId = null;
+    document.getElementById('searchInput').value = '';
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === proj));
+    renderList();
+  }
+
+  function goBack() {
+    currentItemId = null;
+    renderList();
+  }
+
+  function renderList() {
+    const main = document.getElementById('appMain');
+    document.getElementById('backBtn').style.display = 'none';
+    document.getElementById('searchWrap').style.display = 'block';
+    document.getElementById('headerTitle').innerText = PROJECT_TITLES[currentProject];
+
+    const q = document.getElementById('searchInput').value.toLowerCase().trim();
+    let list = [];
+    if (currentProject === 'bangdiem') list = DATA_BANG_DIEM || [];
+    if (currentProject === 'chandoan') list = DATA_CHAN_DOAN || [];
+    if (currentProject === 'phacdo') list = DATA_PHAC_DO || [];
+
+    const filtered = list.filter(item => {
+      const hay = (item.title + ' ' + item.subtitle + ' ' + (item.keywords || '')).toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (filtered.length === 0) {
+      main.innerHTML = `<div class="card" style="text-align:center; color:var(--muted);">Không tìm thấy mục phù hợp.</div>`;
+      return;
+    }
+
+    main.innerHTML = filtered.map(item => `
+      <div class="item-card" onclick="openItem('${item.id}')">
+        <div>
+          <h2 class="item-title">${item.title}</h2>
+          <div class="item-sub">${item.subtitle}</div>
+        </div>
+        <span class="chevron">›</span>
+      </div>
+    `).join('');
+  }
+
+  function openItem(id) {
+    currentItemId = id;
+    document.getElementById('backBtn').style.display = 'flex';
+    document.getElementById('searchWrap').style.display = 'none';
+    window.scrollTo(0, 0);
+
+    if (currentProject === 'bangdiem') renderScoreDetail(id);
+    if (currentProject === 'chandoan') renderDiagDetail(id);
+    if (currentProject === 'phacdo') renderProtocolDetail(id);
+  }
+
+  // ---- 1. CHI TIẾT BẢNG ĐIỂM ----
+  function renderScoreDetail(id) {
+    const item = DATA_BANG_DIEM.find(x => x.id === id);
+    document.getElementById('headerTitle').innerText = item.title;
+    scoreState = {};
+    item.groups.forEach(g => { scoreState[g.id] = g.options[0].score; });
+
+    const main = document.getElementById('appMain');
+    main.innerHTML = item.groups.map(g => `
+      <div class="card">
+        <h3 class="card-title">${g.name}</h3>
+        ${g.note ? `<div class="card-sub">${g.note}</div>` : ''}
+        <div class="opt-group" data-group="${g.id}">
+          ${g.options.map((opt, idx) => `
+            <button class="opt-btn ${idx === 0 ? 'selected' : ''}" onclick="pickScoreOption('${item.id}', '${g.id}', ${opt.score}, this)">
+              <span>${opt.label}</span>
+              <span class="opt-pt">${opt.score} đ</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `).join('') + `<div id="scoreResult" class="result-box ok"></div><div class="ref-note">Nguồn: ${item.source}</div>`;
+
+    updateScoreResult(item);
+  }
+
+  function pickScoreOption(itemId, groupId, val, btn) {
+    btn.parentElement.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    scoreState[groupId] = val;
+    const item = DATA_BANG_DIEM.find(x => x.id === itemId);
+    updateScoreResult(item);
+  }
+
+  function updateScoreResult(item) {
+    const total = Object.values(scoreState).reduce((a, b) => a + b, 0);
+    const res = item.evaluate(scoreState, total);
+    const box = document.getElementById('scoreResult');
+    const copyStr = `${item.title}: ${res.title} — ${res.detail}`;
+    box.className = `result-box ${res.level}`;
+    box.innerHTML = `
+      <div class="res-title">${res.title}</div>
+      <div class="res-detail">${res.detail}</div>
+      <div class="action-row">
+        <button class="btn-action" onclick="copyResult('${copyStr.replace(/'/g, "\\'")}', this)">Sao chép kết quả</button>
+        <button class="btn-action" onclick="renderScoreDetail('${item.id}')">Đặt lại</button>
+      </div>
+    `;
+  }
+
+  // ---- 2. CHI TIẾT TIÊU CHUẨN CHẨN ĐOÁN ----
+  function renderDiagDetail(id) {
+    const item = DATA_CHAN_DOAN.find(x => x.id === id);
+    document.getElementById('headerTitle').innerText = item.title;
+    diagState = { mandatory: false, criteria: {} };
+
+    const main = document.getElementById('appMain');
+    let html = '';
+    if (item.mandatory) {
+      html += `
+        <div class="card">
+          <h3 class="card-title">Tiêu chuẩn bắt buộc</h3>
+          <label class="check-item" id="mandWrap">
+            <input type="checkbox" onchange="toggleMandatory('${item.id}', this)" />
+            <div>
+              <strong>${item.mandatory.title}</strong>
+              <div class="card-sub" style="margin:2px 0 0 0;">${item.mandatory.note}</div>
+            </div>
+          </label>
+        </div>
+      `;
+    }
+
+    html += `
+      <div class="card">
+        <h3 class="card-title">Các tiêu chuẩn lâm sàng</h3>
+        ${item.criteria.map((c, idx) => `
+          <label class="check-item" id="critWrap_${idx}">
+            <input type="checkbox" onchange="toggleCrit('${item.id}', ${idx}, this)" />
+            <div>
+              <strong>${c.title}</strong>
+              <div class="card-sub" style="margin:2px 0 0 0;">${c.note}</div>
+            </div>
+          </label>
+        `).join('')}
+      </div>
+      <div id="diagResult" class="result-box ok"></div>
+      <div class="ref-note">Nguồn: ${item.source}</div>
+    `;
+    main.innerHTML = html;
+    updateDiagResult(item);
+  }
+
+  function toggleMandatory(itemId, cb) {
+    diagState.mandatory = cb.checked;
+    document.getElementById('mandWrap').classList.toggle('checked', cb.checked);
+    updateDiagResult(DATA_CHAN_DOAN.find(x => x.id === itemId));
+  }
+
+  function toggleCrit(itemId, idx, cb) {
+    diagState.criteria[idx] = cb.checked;
+    document.getElementById(`critWrap_${idx}`).classList.toggle('checked', cb.checked);
+    updateDiagResult(DATA_CHAN_DOAN.find(x => x.id === itemId));
+  }
+
+  function updateDiagResult(item) {
+    const count = Object.values(diagState.criteria).filter(Boolean).length;
+    const res = item.evaluate(diagState.mandatory, count);
+    const box = document.getElementById('diagResult');
+    const copyStr = `${item.title}: ${res.title} — ${res.detail}`;
+    box.className = `result-box ${res.level}`;
+    box.innerHTML = `
+      <div class="res-title">${res.title}</div>
+      <div class="res-detail">${res.detail}</div>
+      <div class="action-row">
+        <button class="btn-action" onclick="copyResult('${copyStr.replace(/'/g, "\\'")}', this)">Sao chép kết quả</button>
+        <button class="btn-action" onclick="renderDiagDetail('${item.id}')">Đặt lại</button>
+      </div>
+    `;
+  }
+
+  // ---- 3. CHI TIẾT PHÁC ĐỒ ----
+  function renderProtocolDetail(id) {
+    const item = DATA_PHAC_DO.find(x => x.id === id);
+    document.getElementById('headerTitle').innerText = item.title;
+    const main = document.getElementById('appMain');
+    main.innerHTML = item.steps.map(s => `
+      <div class="card">
+        <h3 class="step-title">${s.step}</h3>
+        <p class="step-body">${s.content}</p>
+      </div>
+    `).join('') + `<div class="ref-note">Nguồn: ${item.source}</div>`;
+  }
+
+  function copyResult(text, btn) {
+    navigator.clipboard.writeText(text).then(() => {
+      const old = btn.innerText;
+      btn.innerText = 'Đã sao chép ✓';
+      setTimeout(() => btn.innerText = old, 1500);
+    });
+  }
+
+  // Khởi chạy mặc định
+  renderList();
+</script>
+</body>
+</html>
