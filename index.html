@@ -579,6 +579,17 @@
 
   // Khởi chạy mặc định
   renderList();
+  // Khởi chạy mặc định
+  renderList();
+
+  // Đăng ký Service Worker để chạy offline trên iPhone / Android / PC
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.log('SW register failed:', err);
+      });
+    });
+  }
 </script>
 </body>
 </html>
