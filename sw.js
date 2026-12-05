@@ -1,48 +1,129 @@
-const CACHE_NAME = 'lam-sang-v0-2';
+
+const CACHE_NAME = 'lam-sang-v0-5';
+
 const ASSETS = [
+
   './',
   './index.html',
+  './config.js',
   './data-bangdiem.js',
   './data-chandoan.js',
-  './data-phacdo.js'
+  './data-phacdo.js',
+  './data-tinhlieu.js'
+
 ];
 
-self.addEventListener('install', (event) => {
+
+// Cài đặt phiên bản mới
+
+self.addEventListener('install', event => {
+
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(ASSETS))
+      .then(() => self.skipWaiting())
+
   );
-  self.skipWaiting();
+
 });
 
-self.addEventListener('activate', (event) => {
+
+// Xóa cache phiên bản cũ
+
+self.addEventListener('activate', event => {
+
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
+
+    caches.keys()
+
+      .then(keys => Promise.all(
+
         keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
-      )
-    )
+
+          .filter(key =>
+            key.startsWith('lam-sang-') &&
+            key !== CACHE_NAME
+          )
+
+          .map(key => caches.delete(key))
+
+      ))
+
+      .then(() => self.clients.claim())
+
   );
-  self.clients.claim();
+
 });
 
-self.addEventListener('fetch', (event) => {
+
+// Xử lý tải file và sử dụng offline
+
+self.addEventListener('fetch', event => {
+
   if (event.request.method !== 'GET') return;
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(() => cached);
+  const requestURL = new URL(event.request.url);
 
-      return cached || networkFetch;
+  if (
+    requestURL.origin !== self.location.origin
+  ) return;
+
+  event.respondWith(
+
+    caches.open(CACHE_NAME).then(async cache => {
+
+      // Ưu tiên phiên bản trực tuyến khi có mạng
+
+      try {
+
+        const response = await fetch(
+          event.request
+        );
+
+        if (response.ok) {
+
+          await cache.put(
+            event.request,
+            response.clone()
+          );
+
+          return response;
+
+        }
+
+        const cached = await cache.match(
+          event.request
+        );
+
+        return cached || response;
+
+      } catch {
+
+        // Sử dụng bản lưu khi mất mạng
+
+        const cached = await cache.match(
+          event.request
+        );
+
+        if (cached) return cached;
+
+        if (event.request.mode === 'navigate') {
+
+          const page = await cache.match(
+            './index.html'
+          );
+
+          if (page) return page;
+
+        }
+
+        return Response.error();
+
+      }
+
     })
+
   );
+
 });
