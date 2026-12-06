@@ -1715,3 +1715,2243 @@ if (oldPhoenix) {
   ];
 
 }
+
+// ==========================================
+// v0.7.5.2a - RÀ SOÁT BẢNG ĐIỂM HỒI SỨC
+// ==========================================
+
+// Trường số được phép để trống khi không có dữ liệu.
+// Chỉ sử dụng cho các thuật toán hỗ trợ dữ liệu thiếu.
+
+function bdOptionalNumber(...args) {
+  return {
+    ...bdNumber(...args),
+    optional: true,
+    note: 'Để trống nếu chưa có thông số.'
+  };
+}
+
+
+// ==========================================
+// 1. PHOENIX SEPSIS SCORE 2024
+// ==========================================
+
+const PHX75 = DATA_BANG_DIEM.find(
+  x => x.id === 'phoenix'
+);
+
+Object.assign(PHX75, {
+
+  planned: false,
+
+  title: 'Phoenix Sepsis Score 2024',
+
+  subtitle: 'Đánh giá 4 hệ cơ quan (0–13 điểm)',
+
+  scope:
+    'Trẻ dưới 18 tuổi; không áp dụng trong đợt nằm viện sau sinh hoặc khi tuổi sau thụ thai dưới 37 tuần.',
+
+  note:
+    'Sử dụng các thông số tương ứng cùng thời điểm đánh giá. Các biến không có dữ liệu đóng góp 0 điểm theo quy ước Phoenix gốc, nhưng không đồng nghĩa chức năng cơ quan bình thường. Không sử dụng Phoenix để sàng lọc sớm hoặc trì hoãn điều trị.',
+
+  fields: [
+
+    // Phạm vi áp dụng
+
+    bdSelect('eligible', 'Phạm vi áp dụng', [
+
+      ['Thuộc phạm vi Phoenix', 1],
+
+      ['Đang nằm viện sau sinh hoặc tuổi sau thụ thai < 37 tuần', 0],
+
+      ['Chưa xác định', -1]
+
+    ]),
+
+    bdNumber(
+      'age',
+      'Tuổi sau sinh',
+      'tháng',
+      0, 216
+    ),
+
+    bdSelect('infection', 'Nghi ngờ hoặc xác định nhiễm trùng', [
+
+      ['Có', 1],
+
+      ['Không', 0],
+
+      ['Chưa rõ', -1]
+
+    ]),
+
+
+    // Hô hấp
+
+    bdSelect('support', '1a. Hỗ trợ hô hấp', [
+
+      ['Không hỗ trợ', 0],
+
+      ['Oxy, HFNC hoặc NIV', 1],
+
+      ['Thở máy xâm nhập (IMV)', 2],
+
+      ['Chưa xác định', -1]
+
+    ]),
+
+    bdOptionalNumber(
+      'fio2',
+      '1b. FiO₂',
+      '%',
+      21, 100
+    ),
+
+    bdOptionalNumber(
+      'pao2',
+      '1c. PaO₂ động mạch',
+      'mmHg',
+      0.1
+    ),
+
+    bdOptionalNumber(
+      'spo2',
+      '1d. SpO₂',
+      '%',
+      0.1, 100
+    ),
+
+
+    // Tim mạch
+
+    {
+      ...bdNumber(
+        'vaso',
+        '2a. Số thuốc vận mạch/inotrope toàn thân',
+        'thuốc',
+        0, 6, true
+      ),
+
+      note:
+        'Dobutamine, dopamine, epinephrine, milrinone, norepinephrine, vasopressin. Nhập 0 nếu không sử dụng.',
+
+      optional: true
+    },
+
+    bdOptionalNumber(
+      'lactate',
+      '2b. Lactate động mạch hoặc tĩnh mạch',
+      'mmol/L'
+    ),
+
+    bdOptionalNumber(
+      'map',
+      '2c. Huyết áp trung bình',
+      'mmHg'
+    ),
+
+
+    // Đông máu
+
+    bdOptionalNumber(
+      'platelet',
+      '3a. Tiểu cầu',
+      'G/L'
+    ),
+
+    bdOptionalNumber(
+      'inr',
+      '3b. INR',
+      '',
+      0.1
+    ),
+
+    bdOptionalNumber(
+      'ddimer',
+      '3c. D-dimer',
+      'mg/L FEU'
+    ),
+
+    bdOptionalNumber(
+      'fibrinogen',
+      '3d. Fibrinogen',
+      'g/L'
+    ),
+
+
+    // Thần kinh
+
+    bdOptionalNumber(
+      'gcs',
+      '4a. Glasgow',
+      'điểm',
+      3, 15, true
+    ),
+
+    bdSelect('pupil', '4b. Đồng tử', [
+
+      ['Không có hai đồng tử cố định', 0],
+
+      ['Hai đồng tử cố định', 1],
+
+      ['Chưa đánh giá', -1]
+
+    ]),
+
+
+    // Xác nhận dữ liệu
+
+    bdSelect('review', 'Xác nhận thông số đã nhập', [
+
+      ['Đã rà soát; các ô trống thực sự chưa có dữ liệu', 1],
+
+      ['Chưa hoàn tất nhập liệu', 0]
+
+    ])
+
+  ],
+
+
+  calculate: function(v) {
+
+    const available = n =>
+      typeof n === 'number' &&
+      Number.isFinite(n);
+
+
+    // Kiểm tra phạm vi áp dụng
+
+    if (
+      v.eligible === 0 ||
+      v.age >= 216
+    ) {
+      return {
+        title: 'Ngoài phạm vi Phoenix',
+        detail: 'Cần chọn tiêu chuẩn phù hợp.',
+        level: 'warn',
+        valid: false
+      };
+    }
+
+    if (v.eligible !== 1 || !available(v.age)) {
+      return {
+        title: 'Chưa xác định phạm vi áp dụng',
+        valid: false
+      };
+    }
+
+    if (v.review !== 1) {
+      return {
+        title: 'Chưa hoàn tất rà soát dữ liệu',
+        valid: false
+      };
+    }
+
+    if (
+      v.support === 0 &&
+      available(v.fio2) &&
+      v.fio2 > 21
+    ) {
+      return {
+        title: 'Dữ liệu hỗ trợ hô hấp chưa nhất quán',
+        detail: 'FiO₂ > 21% nhưng đang chọn không hỗ trợ hô hấp.',
+        level: 'warn',
+        valid: false
+      };
+    }
+
+
+    // ======================================
+    // HÔ HẤP: 0–3 ĐIỂM
+    // ======================================
+
+    const pf =
+      available(v.fio2) &&
+      v.fio2 >= 21 &&
+      available(v.pao2)
+
+        ? 100 * v.pao2 / v.fio2
+
+        : null;
+
+    const sf =
+      available(v.fio2) &&
+      v.fio2 >= 21 &&
+      available(v.spo2) &&
+      v.spo2 <= 97
+
+        ? 100 * v.spo2 / v.fio2
+
+        : null;
+
+
+    const below = (p, s) =>
+
+      (pf !== null && pf < p) ||
+
+      (sf !== null && sf < s);
+
+
+    let resp = 0;
+
+    if (v.support === 2 && below(100, 148)) {
+
+      resp = 3;
+
+    } else if (v.support === 2 && below(200, 220)) {
+
+      resp = 2;
+
+    } else if (
+
+      (v.support === 1 || v.support === 2) &&
+
+      below(400, 292)
+
+    ) {
+
+      resp = 1;
+
+    }
+
+
+    // ======================================
+    // TIM MẠCH: 0–6 ĐIỂM
+    // ======================================
+
+    const ageIndex =
+
+      v.age < 1 ? 0 :
+
+      v.age < 12 ? 1 :
+
+      v.age < 24 ? 2 :
+
+      v.age < 60 ? 3 :
+
+      v.age < 144 ? 4 : 5;
+
+
+    const mapLow = [
+      17, 25, 31, 32, 36, 38
+    ];
+
+    const mapNormal = [
+      31, 39, 44, 45, 49, 52
+    ];
+
+
+    const mapScore =
+
+      !available(v.map) ? 0 :
+
+      v.map < mapLow[ageIndex] ? 2 :
+
+      v.map < mapNormal[ageIndex] ? 1 : 0;
+
+
+    const lactateScore =
+
+      !available(v.lactate) ? 0 :
+
+      v.lactate >= 11 ? 2 :
+
+      v.lactate >= 5 ? 1 : 0;
+
+
+    const vasoScore =
+
+      !available(v.vaso) ? 0 :
+
+      v.vaso >= 2 ? 2 :
+
+      v.vaso === 1 ? 1 : 0;
+
+
+    const cv =
+
+      mapScore +
+
+      lactateScore +
+
+      vasoScore;
+
+
+    // ======================================
+    // ĐÔNG MÁU: 0–2 ĐIỂM
+    // ======================================
+
+    const coagCount = [
+
+      available(v.platelet) &&
+        v.platelet < 100,
+
+      available(v.inr) &&
+        v.inr > 1.3,
+
+      available(v.ddimer) &&
+        v.ddimer > 2,
+
+      available(v.fibrinogen) &&
+        v.fibrinogen < 1
+
+    ].filter(Boolean).length;
+
+
+    const coag = Math.min(2, coagCount);
+
+
+    // ======================================
+    // THẦN KINH: 0–2 ĐIỂM
+    // ======================================
+
+    const neuro =
+
+      v.pupil === 1 ? 2 :
+
+      available(v.gcs) &&
+      v.gcs <= 10 ? 1 : 0;
+
+
+    // ======================================
+    // TỔNG ĐIỂM
+    // ======================================
+
+    const total = resp + cv + coag + neuro;
+
+
+    // Nhận diện dữ liệu thiếu
+
+    const missing = [
+
+      ['Số thuốc vận mạch', v.vaso],
+
+      ['Lactate', v.lactate],
+
+      ['MAP', v.map],
+
+      ['Tiểu cầu', v.platelet],
+
+      ['INR', v.inr],
+
+      ['D-dimer', v.ddimer],
+
+      ['Fibrinogen', v.fibrinogen],
+
+      ['Glasgow', v.gcs]
+
+    ].filter(
+      x => !available(x[1])
+    ).map(x => x[0]);
+
+
+    if (v.pupil === -1) {
+
+      missing.push('Đồng tử');
+
+    }
+
+    if (v.support === -1) {
+
+      missing.push('Hỗ trợ hô hấp');
+
+    }
+
+    if (
+      v.support !== 0 &&
+      pf === null &&
+      sf === null
+    ) {
+
+      missing.push('Chỉ số oxy hóa hợp lệ');
+
+    }
+
+
+    const summary = [
+
+      `Hô hấp: ${resp}/3`,
+
+      `Tim mạch: ${cv}/6 (MAP ${mapScore}; lactate ${lactateScore}; vận mạch ${vasoScore})`,
+
+      `Đông máu: ${coag}/2`,
+
+      `Thần kinh: ${neuro}/2`,
+
+      pf !== null
+        ? 'P/F: ' + scoreFormat(pf)
+        : 'P/F: Chưa có',
+
+      sf !== null
+        ? 'S/F: ' + scoreFormat(sf)
+        : 'S/F: Không có hoặc không hợp lệ',
+
+      missing.length
+        ? 'Dữ liệu chưa có: ' + missing.join(', ') + '.'
+        : 'Đã có các dữ liệu cần thiết theo phiếu nhập.'
+
+    ].join('\n');
+
+
+    let conclusion = '';
+
+    let level = 'neutral';
+
+
+    if (v.infection === 1) {
+
+      if (total >= 2 && cv >= 1) {
+
+        conclusion =
+          'Đạt ngưỡng Phoenix cho sốc nhiễm khuẩn.';
+
+        level = 'danger';
+
+      } else if (total >= 2) {
+
+        conclusion =
+          'Đạt ngưỡng Phoenix cho nhiễm khuẩn huyết.';
+
+        level = 'warn';
+
+        if (missing.length) {
+
+          conclusion +=
+            ' Chưa loại trừ sốc khi dữ liệu tim mạch còn thiếu.';
+
+        }
+
+      } else {
+
+        conclusion =
+          'Chưa đạt ngưỡng Phoenix trên dữ liệu hiện có; không loại trừ sepsis.';
+
+      }
+
+    } else {
+
+      conclusion =
+        'Chưa xác lập điều kiện nhiễm trùng để phân loại sepsis.';
+
+    }
+
+
+    return {
+
+      title: `Phoenix: ${total}/13 điểm`,
+
+      detail:
+
+        summary +
+
+        '\n\n' +
+
+        conclusion +
+
+        (missing.length
+
+          ? '\nĐiểm ghi nhận từ dữ liệu có sẵn; biến chưa đo không được xem là bình thường.'
+
+          : ''),
+
+      level,
+
+      total,
+
+      components: {
+        resp,
+        cv,
+        coag,
+        neuro
+      }
+
+    };
+
+  },
+
+
+  references: [
+
+    bdRef(
+      'Schlapbach LJ et al. International Consensus Criteria for Pediatric Sepsis and Septic Shock. JAMA. 2024;331:665–674.',
+      'https://doi.org/10.1001/jama.2024.0179'
+    ),
+
+    bdRef(
+      'Sanchez-Pinto LN et al. Development and Validation of the Phoenix Criteria for Pediatric Sepsis and Septic Shock. JAMA. 2024. Table 2.',
+      'https://doi.org/10.1001/jama.2024.0196'
+    ),
+
+    bdRef(
+      'Phoenix software implementation. Scoring rubric and implementation conventions.',
+      'https://cu-dbmi-peds.github.io/phoenix/articles/phoenix.html'
+    )
+
+  ]
+
+});
+
+
+// Loại bỏ cấu trúc Phoenix cũ
+
+delete PHX75.groups;
+delete PHX75.evaluate;
+
+
+// ==========================================
+// 2. RÀ SOÁT pSOFA
+// ==========================================
+
+const PSOFA75 = DATA_BANG_DIEM.find(
+  x => x.id === 'psofa'
+);
+
+
+// Chuẩn hóa mô tả lựa chọn hô hấp
+
+PSOFA75.fields = PSOFA75.fields.map(f => {
+
+  if (f.id === 'resp') {
+
+    return {
+
+      ...bdGroup('resp', '1. Hô hấp', [
+
+        ['P/F ≥ 400 hoặc S/F ≥ 292', 0],
+
+        ['P/F ≥ 300 và < 400; hoặc S/F ≥ 264 và < 292', 1],
+
+        ['P/F ≥ 200 và < 300; hoặc S/F ≥ 221 và < 264; hoặc thấp hơn nhưng không hỗ trợ hô hấp', 2],
+
+        ['P/F ≥ 100 và < 200; hoặc S/F ≥ 148 và < 221, có hỗ trợ hô hấp', 3],
+
+        ['P/F < 100 hoặc S/F < 148, có hỗ trợ hô hấp', 4]
+
+      ]),
+
+      note:
+        'Chọn chỉ số hợp lệ. Chỉ sử dụng S/F khi SpO₂ ≤ 97%.'
+
+    };
+
+  }
+
+
+  if (f.id === 'vaso') {
+
+    return {
+
+      ...f,
+
+      note:
+        'Liều tính bằng µg/kg/phút. Sử dụng mức truyền liên tục đủ ít nhất 1 giờ; chọn mức điểm cao nhất phù hợp.'
+
+    };
+
+  }
+
+  return f;
+
+});
+
+
+PSOFA75.note =
+
+  'Theo Matics 2017. Sử dụng thông số xấu nhất trong cùng cửa sổ 24 giờ. Không dùng pSOFA thay thế Phoenix. Creatinin và bilirubin nhập mg/dL. Quy ước triển khai: S/F = 264 được tính 1 điểm; bilirubin = 12 mg/dL được tính 4 điểm. Chưa tự động xử lý xét nghiệm không đo.';
+
+
+// Giữ nguyên ma trận MAP và creatinin
+// vì phù hợp bảng gốc trong phạm vi ≤ 216 tháng.
+
+
+// ==========================================
+// 3. RÀ SOÁT BEDSIDE PEWS
+// ==========================================
+
+const PEWS75 = DATA_BANG_DIEM.find(
+  x => x.id === 'bedside-pews'
+);
+
+PEWS75.fields = PEWS75.fields.map(f => {
+
+  if (f.id === 'age') {
+
+    return bdSelect('age', 'Nhóm tuổi', [
+
+      ['0 đến dưới 3 tháng', 0],
+
+      ['3 đến dưới 12 tháng', 1],
+
+      ['1–4 tuổi tròn', 2],
+
+      ['5–12 tuổi tròn', 3],
+
+      ['Từ 13 tuổi tròn', 4]
+
+    ]);
+
+  }
+
+
+  if (f.id === 'oxygen') {
+
+    return {
+
+      ...bdGroup('oxygen', '7. Liệu pháp oxy', [
+
+        ['Khí phòng, không bổ sung oxy', 0],
+
+        ['Có oxy; dưới ngưỡng 4 L/phút hoặc 50% theo phương thức đang dùng', 2],
+
+        ['Oxy ≥ 4 L/phút hoặc FiO₂ ≥ 50%', 4]
+
+      ]),
+
+      note:
+        'Chọn mức cao nhất phù hợp. Không quy đổi tùy tiện lưu lượng oxy sang FiO₂.'
+
+    };
+
+  }
+
+  return f;
+
+});
+
+
+PEWS75.note =
+
+  'Theo Bedside PEWS của Parshuram. Chọn nhóm tuổi theo số tuổi tròn. Đánh giá đồng thời bảy thành phần. Không sử dụng một ngưỡng điểm duy nhất để quyết định chuyển PICU hoặc loại trừ diễn biến nặng. Áp dụng quy trình báo động của cơ sở điều trị.';
+
+
+PEWS75.references = [
+
+  bdRef(
+    'Parshuram CS et al. Development and initial validation of the Bedside Paediatric Early Warning System score. Crit Care. 2009;13:R135.',
+    'https://doi.org/10.1186/cc7998'
+  ),
+
+  bdRef(
+    'Parshuram CS et al. Multicentre validation of the bedside paediatric early warning system score. Crit Care. 2011;15:R184. Table 1.',
+    'https://doi.org/10.1186/cc10337'
+  )
+
+];
+
+// ==========================================
+// KẾT THÚC v0.7.5.2a
+// ==========================================
+
+// ==========================================
+// v0.7.5.2b - KIỂM ĐỊNH BẢNG ĐIỂM LÂM SÀNG
+// ==========================================
+
+(() => {
+
+  // ========================================
+  // HÀM HỖ TRỢ NỘI BỘ
+  // ========================================
+
+  const get = id => {
+
+    const item = DATA_BANG_DIEM.find(
+      x => x.id === id
+    );
+
+    if (!item) {
+      throw new Error('Missing score: ' + id);
+    }
+
+    return item;
+
+  };
+
+
+  // Thay thế một trường nhập liệu
+
+  const replace = (item, field) => {
+
+    if (!item.fields.some(
+      f => f.id === field.id
+    )) {
+      throw new Error(field.id);
+    }
+
+    item.fields = item.fields.map(
+      f => f.id === field.id ? field : f
+    );
+
+  };
+
+
+  // Chỉ cộng các trường có điểm
+
+  const sum = (item, v) => {
+
+    const fields = item.fields.filter(
+      f => f.type === 'score'
+    );
+
+    if (!fields.every(
+      f => f.options.some(
+        o => o.value === v[f.id]
+      )
+    )) {
+      return null;
+    }
+
+    return fields.reduce(
+      (s, f) => s + v[f.id], 0
+    );
+
+  };
+
+
+  const invalid = title => ({
+
+    title,
+    level: 'warn',
+    valid: false
+
+  });
+
+
+  // Kiểm tra phạm vi tuổi
+
+  const ageGuard = (item, min, max) => {
+
+    const evaluate = item.evaluate;
+
+    item.fields.unshift(
+
+      bdNumber(
+        'ageMonths',
+        'Tuổi sau sinh',
+        'tháng tròn',
+        0,
+        undefined,
+        true
+      )
+
+    );
+
+    item.calculate = v => {
+
+      if (!Number.isInteger(v.ageMonths)) {
+
+        return invalid('Cần nhập tuổi');
+
+      }
+
+      if (
+        v.ageMonths < min ||
+        v.ageMonths >= max
+      ) {
+
+        return invalid(
+          'Ngoài phạm vi tuổi của công cụ'
+        );
+
+      }
+
+      const total = sum(item, v);
+
+      return total === null
+
+        ? invalid('Chưa đủ thông số hợp lệ')
+
+        : evaluate(v, total);
+
+    };
+
+  };
+
+
+  // ========================================
+  // 1. PEDIATRIC GLASGOW COMA SCALE
+  // ========================================
+
+  const g = get('pgcs');
+
+
+  replace(g,
+
+    bdGroup(
+      'verbal',
+      '2. Đáp ứng lời nói / tương tác (V)',
+      [
+
+        [
+          'Có lời: định hướng tốt | Chưa có lời: tương tác phù hợp tuổi, nhìn theo, cười giao tiếp',
+          5
+        ],
+
+        [
+          'Có lời: lú lẫn | Chưa có lời: khóc nhưng dỗ được',
+          4
+        ],
+
+        [
+          'Có lời: từ không phù hợp | Chưa có lời: kích thích dai dẳng',
+          3
+        ],
+
+        [
+          'Có lời: âm thanh không hiểu được | Chưa có lời: bứt rứt, lừ đừ',
+          2
+        ],
+
+        [
+          'Không đáp ứng khi có thể đánh giá',
+          1
+        ],
+
+        [
+          'Không đánh giá được (NT)',
+          -1
+        ]
+
+      ]
+
+    )
+
+  );
+
+
+  g.note =
+
+    'Dùng cột mô tả phù hợp khả năng phát triển, ghi đáp ứng tốt nhất và yếu tố gây nhiễu. NT không phải 1 điểm. Không tính tổng nếu có NT.';
+
+
+  const gcalc = g.calculate;
+
+  g.calculate = v =>
+
+    sum(g, v) === null
+
+      ? invalid('Chưa đủ thông số hợp lệ')
+
+      : gcalc(v);
+
+
+  g.references.push(
+
+    bdRef(
+
+      'Glasgow Coma Scale. FAQ: Not Testable components.',
+
+      'https://www.glasgowcomascale.org/faq/'
+
+    )
+
+  );
+
+
+  // ========================================
+  // 2. PRAM SCORE
+  // ========================================
+
+  const p = get('pram');
+
+
+  p.scope =
+
+    'Cơn hen cấp ở trẻ từ 2 đến dưới 18 tuổi, theo quần thể kiểm định PRAM.';
+
+
+  p.note =
+
+    'Không ngừng oxy để lấy điểm. Nếu thiếu SpO₂ khí phòng, không tính tổng. Khi nghe phổi không đối xứng, chọn trường phổi thông khí kém nhất và hai vùng nghe ran nặng nhất theo CPS. Phổi im lặng do thông khí rất kém tính 3 điểm ran rít; cần đánh giá cấp cứu.';
+
+
+  p.references.push(
+
+    bdRef(
+
+      'Ducharme FM et al. PRAM validation, 2008.',
+
+      'https://pubmed.ncbi.nlm.nih.gov/18346499/'
+
+    )
+
+  );
+
+
+  // 24 tháng đến dưới 216 tháng
+
+  ageGuard(p, 24, 216);
+
+
+  // ========================================
+  // 3. WESTLEY CROUP SCORE
+  // ========================================
+
+  const w = get('westley');
+
+
+  w.note =
+
+    'Phân nhóm 0–2, 3–5, 6–11, 12–17. Không kích thích trẻ để chấm điểm. Tím, giảm ý thức, kiệt sức hoặc thông khí rất kém cần đánh giá cấp cứu bất kể tổng điểm.';
+
+
+  w.references.push(
+
+    bdRef(
+
+      'RCEMLearning. Westley Croup Score: severity bands.',
+
+      'https://www.rcemlearning.org/modules/acute-stridor/lessons/basic-science-and-pathophysiology-32/topic/westley-croup-score/'
+
+    )
+
+  );
+
+
+  const weval = w.evaluate;
+
+
+  w.evaluate = (v, t) => {
+
+    const r = weval(v, t);
+
+    // Cảnh báo độc lập với tổng điểm
+
+    if (
+
+      v.cyanosis > 0 ||
+
+      v.conscious === 5 ||
+
+      v.air === 2
+
+    ) {
+
+      r.level = 'danger';
+
+      r.detail +=
+
+        '. Có dấu hiệu nguy hiểm đường thở; cần đánh giá khẩn bất kể tổng điểm.';
+
+    }
+
+    return r;
+
+  };
+
+
+  // ========================================
+  // 4. SILVERMAN-ANDERSEN
+  // ========================================
+
+  const s = get('silverman');
+
+
+  replace(s,
+
+    bd012(
+
+      'upper',
+
+      '1. Di động ngực trên',
+
+      'Đồng bộ với bụng',
+
+      'Ngực trên chậm hơn bụng khi hít vào',
+
+      'Ngực và bụng di động nghịch thường'
+
+    )
+
+  );
+
+
+  replace(s,
+
+    bd012(
+
+      'xiphoid',
+
+      '3. Co kéo vùng mũi ức',
+
+      'Không',
+
+      'Vừa nhìn thấy',
+
+      'Rõ'
+
+    )
+
+  );
+
+
+  // ========================================
+  // 5. DOWNES SCORE
+  // ========================================
+
+  const d = get('downes');
+
+
+  // Diễn giải dùng chung cho hai bảng điểm
+
+  for (const item of [s, d]) {
+
+    item.note +=
+
+      ' Phân nhóm tham khảo theo hướng dẫn trẻ đủ tháng; không phải ngưỡng chỉ định hỗ trợ hô hấp.';
+
+
+    item.evaluate = (v, t) => {
+
+      const detail =
+
+        t === 0
+
+          ? 'Chưa ghi nhận dấu hiệu theo bảng điểm'
+
+          : t <= 4
+
+            ? 'Nhóm điểm nhẹ'
+
+            : t <= 7
+
+              ? 'Nhóm điểm trung bình'
+
+              : 'Nhóm điểm nặng';
+
+
+      const alert =
+
+        item.id === 'downes' &&
+
+        (
+
+          v.rr === 2 ||
+
+          v.cyanosis > 0
+
+        );
+
+
+      return bdResult(
+
+        t,
+
+        10,
+
+        detail + '. ' +
+
+        (alert
+
+          ? 'Có dấu hiệu hô hấp đáng lo ngại, cần đánh giá khẩn. '
+
+          : '') +
+
+        'Không loại trừ suy hô hấp bằng điểm thấp.',
+
+        t >= 8 || alert
+
+          ? 'danger'
+
+          : t >= 5
+
+            ? 'warn'
+
+            : 'neutral'
+
+      );
+
+    };
+
+  }
+
+
+  // ========================================
+  // 6. APGAR SCORE
+  // ========================================
+
+  const a = get('apgar');
+
+
+  a.note +=
+
+    ' Ghi riêng biện pháp hồi sức đang thực hiện; điểm trong lúc hồi sức không tương đương điểm của trẻ tự thở.';
+
+
+  a.calculate = v => {
+
+    if (![1, 5, 10, 15, 20].includes(v.time)) {
+
+      return invalid(
+        'Cần chọn thời điểm Apgar'
+      );
+
+    }
+
+
+    const total = sum(a, v);
+
+    if (total === null) {
+
+      return invalid(
+        'Chưa đủ thông số hợp lệ'
+      );
+
+    }
+
+
+    let detail =
+
+      `Apgar phút thứ ${v.time}.`;
+
+
+    if (v.time === 5) {
+
+      detail +=
+
+        total >= 7
+
+          ? ' Nhóm điểm 7–10.'
+
+          : total >= 4
+
+            ? ' Nhóm điểm 4–6.'
+
+            : ' Nhóm điểm 0–3.';
+
+
+      if (total < 7) {
+
+        detail +=
+
+          ' Đánh giá lại mỗi 5 phút đến phút 20.';
+
+      }
+
+    }
+
+
+    detail +=
+
+      ' Ghi riêng biện pháp hồi sức. Không dùng điểm đơn độc để quyết định hồi sức hoặc chẩn đoán ngạt.';
+
+
+    return bdResult(
+
+      total, 10, detail
+
+    );
+
+  };
+
+
+  // ========================================
+  // 7. CLINICAL DEHYDRATION SCALE
+  // ========================================
+
+  const c = get('cds');
+
+
+  replace(c,
+
+    bd012(
+
+      'appearance',
+
+      '1. Toàn trạng',
+
+      'Bình thường',
+
+      'Khát, bứt rứt hoặc lừ đừ nhưng kích thích gây khó chịu',
+
+      'Buồn ngủ, mềm nhẽo, lạnh, vã mồ hôi và/hoặc hôn mê'
+
+    )
+
+  );
+
+
+  c.scope =
+
+    'Trẻ 1–36 tháng tuổi bị viêm dạ dày ruột cấp (tuổi tính theo tháng tròn).';
+
+
+  c.note +=
+
+    ' Hiệu năng thay đổi theo quần thể. Không quy đổi trực tiếp thành phần trăm thiếu dịch.';
+
+
+  // Từ 1 đến hết 36 tháng tròn
+
+  ageGuard(c, 1, 37);
+
+
+})();
+
+// ==========================================
+// KẾT THÚC v0.7.5.2b
+// ==========================================
+
+// ==========================================
+// v0.7.5.2c - KIỂM ĐỊNH BẢNG ĐIỂM
+// ==========================================
+
+(() => {
+
+  // ========================================
+  // HÀM HỖ TRỢ
+  // ========================================
+
+  const get = id => {
+
+    const item = DATA_BANG_DIEM.find(
+      x => x.id === id
+    );
+
+    if (!item) {
+      throw new Error('Missing score: ' + id);
+    }
+
+    return item;
+
+  };
+
+
+  const invalid = title => ({
+
+    title,
+    level: 'warn',
+    valid: false
+
+  });
+
+
+  const num = (x, min = 0) =>
+    Number.isFinite(x) && x >= min;
+
+
+  const allowed = (x, list) =>
+    list.includes(x);
+
+
+  // ========================================
+  // 1. VASOACTIVE-INOTROPIC SCORE
+  // ========================================
+
+  const vis = get('vis');
+
+
+  vis.fields = vis.fields.map(f =>
+
+    f.id === 'vasopressin'
+
+      ? {
+          ...f,
+          unit: 'theo đơn vị chọn bên dưới'
+        }
+
+      : f
+
+  );
+
+
+  // Bắt buộc xác nhận đơn vị Vasopressin
+
+  vis.fields.push(
+
+    bdSelect(
+      'vasoUnit',
+      'Đơn vị Vasopressin',
+      [
+
+        ['U/kg/phút', 'u_min'],
+
+        ['mU/kg/phút', 'mu_min'],
+
+        ['U/kg/giờ', 'u_hour'],
+
+        ['mU/kg/giờ', 'mu_hour']
+
+      ]
+
+    )
+
+  );
+
+
+  vis.note =
+
+    'Nhập 0 nếu xác nhận không dùng. Chọn đúng đơn vị Vasopressin, không nhập tốc độ mL/giờ. VIS không phải chỉ định chỉnh liều.';
+
+
+  vis.calculate = v => {
+
+    const keys = [
+
+      'dopamine',
+
+      'dobutamine',
+
+      'epi',
+
+      'norepi',
+
+      'milrinone',
+
+      'vasopressin'
+
+    ];
+
+
+    // Quy đổi về U/kg/phút
+
+    const divisors = {
+
+      u_min: 1,
+
+      mu_min: 1000,
+
+      u_hour: 60,
+
+      mu_hour: 60000
+
+    };
+
+
+    if (
+
+      !keys.every(k => num(v[k])) ||
+
+      !Object.hasOwn(
+        divisors,
+        v.vasoUnit
+      )
+
+    ) {
+
+      return invalid(
+
+        'Thiếu thông số hoặc đơn vị không hợp lệ'
+
+      );
+
+    }
+
+
+    const vp =
+
+      v.vasopressin /
+
+      divisors[v.vasoUnit];
+
+
+    const total =
+
+      v.dopamine +
+
+      v.dobutamine +
+
+      100 * v.epi +
+
+      100 * v.norepi +
+
+      10 * v.milrinone +
+
+      10000 * vp;
+
+
+    if (!Number.isFinite(total)) {
+
+      return invalid(
+        'Kết quả không hợp lệ'
+      );
+
+    }
+
+
+    return {
+
+      title: 'VIS = ' + scoreFormat(total),
+
+      total,
+
+      detail:
+
+        'Vasopressin quy đổi: ' +
+
+        scoreFormat(vp) +
+
+        ' U/kg/phút. Chỉ số hỗ trợ vận mạch tại thời điểm đánh giá.'
+
+    };
+
+  };
+
+
+  // ========================================
+  // 2. CÂN BẰNG DỊCH TÍCH LŨY - ADQI
+  // ========================================
+
+  const fo = get('fluid-overload');
+
+
+  fo.title =
+
+    'Cân bằng dịch tích lũy (%CFB)';
+
+
+  fo.fields.push(
+
+    bdSelect(
+      'anchor',
+      'Loại cân nặng tham chiếu',
+      [
+
+        [
+          'Cân nặng nhập PICU',
+          'picu'
+        ],
+
+        [
+          'Cân nặng nhập viện',
+          'hospital'
+        ],
+
+        [
+          'Cân nặng khô ước tính',
+          'dry'
+        ],
+
+        [
+          'Cân nặng trước mổ',
+          'preop'
+        ],
+
+        [
+          'Cân nặng lúc sinh',
+          'birth'
+        ],
+
+        [
+          'Khác, đã xác định',
+          'other'
+        ]
+
+      ]
+
+    )
+
+  );
+
+
+  fo.note =
+
+    'Chọn cân nặng tham chiếu nhất quán và cùng mốc bắt đầu tính dịch. Ghi toàn bộ dịch vào/ra đo được trong cùng khoảng thời gian; ghi riêng phần ước tính. Cân bằng dương không đồng nghĩa quá tải dịch bệnh lý.';
+
+
+  fo.calculate = v => {
+
+    if (
+
+      !num(v.weight, 0.001) ||
+
+      !num(v.hours, 0.001) ||
+
+      !num(v.input) ||
+
+      !num(v.output) ||
+
+      !allowed(v.anchor, [
+
+        'picu',
+
+        'hospital',
+
+        'dry',
+
+        'preop',
+
+        'birth',
+
+        'other'
+
+      ])
+
+    ) {
+
+      return invalid(
+
+        'Thông số hoặc mốc cân nặng không hợp lệ'
+
+      );
+
+    }
+
+
+    const balance =
+
+      v.input - v.output;
+
+
+    const percent =
+
+      balance / (10 * v.weight);
+
+
+    if (!Number.isFinite(percent)) {
+
+      return invalid(
+        'Kết quả không hợp lệ'
+      );
+
+    }
+
+
+    return {
+
+      title: scoreFormat(percent) + '%',
+
+      percent,
+
+      balance,
+
+      detail:
+
+        'Cân bằng: ' +
+
+        scoreFormat(balance) +
+
+        ' mL trong ' +
+
+        scoreFormat(v.hours) +
+
+        ' giờ. Không dùng kết quả đơn độc để chỉ định lợi tiểu hoặc lọc máu.'
+
+    };
+
+  };
+
+
+  // ========================================
+  // 3. ISTH OVERT DIC 2001
+  // ========================================
+
+  const dic = get('isth-dic');
+
+
+  dic.fields = [
+
+    bdSelect(
+
+      'underlying',
+
+      'Bệnh lý nền liên quan DIC',
+
+      [
+
+        ['Có', 1],
+
+        ['Không', 0],
+
+        ['Chưa rõ', -1]
+
+      ]
+
+    ),
+
+
+    bdNumber(
+
+      'platelet',
+
+      'Tiểu cầu',
+
+      'G/L'
+
+    ),
+
+
+    bdGroup(
+
+      'fibrin',
+
+      'D-dimer hoặc FDP',
+
+      [
+
+        ['Không tăng', 0],
+
+        [
+          'Tăng vừa theo quy định xét nghiệm',
+          2
+        ],
+
+        [
+          'Tăng mạnh theo quy định xét nghiệm',
+          3
+        ]
+
+      ]
+
+    ),
+
+
+    bdNumber(
+
+      'pt',
+
+      'PT kéo dài so với chứng (nhập 0 nếu không kéo dài)',
+
+      'giây'
+
+    ),
+
+
+    bdNumber(
+
+      'fibrinogen',
+
+      'Fibrinogen',
+
+      'g/L'
+
+    )
+
+  ];
+
+
+  dic.note =
+
+    'ISTH 2001, quy ước ranh giới theo bảng đối chiếu ISTH 2025: TC 100 = 0 điểm, PT 6 giây = 2 điểm. Không áp dụng trực tiếp ngưỡng D-dimer 2025 vào phiên bản 2001. Cần diễn giải theo tuổi, nhất là sơ sinh.';
+
+
+  dic.calculate = v => {
+
+    if (v.underlying !== 1) {
+
+      return invalid(
+
+        'Chưa xác nhận bệnh lý nền liên quan DIC'
+
+      );
+
+    }
+
+
+    if (
+
+      ![
+
+        v.platelet,
+
+        v.pt,
+
+        v.fibrinogen
+
+      ].every(x => num(x)) ||
+
+      !allowed(v.fibrin, [0, 2, 3])
+
+    ) {
+
+      return invalid(
+
+        'Chưa đủ thông số hợp lệ'
+
+      );
+
+    }
+
+
+    const plateletScore =
+
+      v.platelet < 50 ? 2 :
+
+      v.platelet < 100 ? 1 : 0;
+
+
+    const ptScore =
+
+      v.pt >= 6 ? 2 :
+
+      v.pt >= 3 ? 1 : 0;
+
+
+    const fibrinogenScore =
+
+      v.fibrinogen < 1 ? 1 : 0;
+
+
+    const total =
+
+      plateletScore +
+
+      v.fibrin +
+
+      ptScore +
+
+      fibrinogenScore;
+
+
+    return {
+
+      ...bdResult(
+
+        total,
+
+        8,
+
+        total >= 5
+
+          ? 'Phù hợp overt DIC theo ISTH 2001 trong bệnh cảnh phù hợp. Đánh giá nối tiếp.'
+
+          : 'Chưa đạt ngưỡng overt DIC; không loại trừ DIC tiến triển.',
+
+        total >= 5
+
+          ? 'warn'
+
+          : 'neutral'
+
+      ),
+
+      total
+
+    };
+
+  };
+
+
+  dic.references.push(
+
+    bdRef(
+
+      'ISTH SSC. Updated definition and scoring of DIC in 2025. Table 1.',
+
+      'https://www.jthjournal.org/article/S1538-7836%2825%2900220-X/fulltext'
+
+    )
+
+  );
+
+
+  // ========================================
+  // 4. SOFA-1 NGƯỜI LỚN
+  // ========================================
+
+  const sofa = get('sofa');
+
+
+  sofa.title =
+
+    'SOFA-1 (1996) - Người lớn';
+
+
+  sofa.subtitle =
+
+    'SOFA cổ điển, 6 hệ cơ quan (0–24 điểm)';
+
+
+  sofa.fields = [
+
+
+    // Phạm vi áp dụng
+
+    bdNumber(
+
+      'age',
+
+      'Tuổi',
+
+      'năm',
+
+      0
+
+    ),
+
+
+    // Hô hấp
+
+    bdGroup(
+
+      'resp',
+
+      'Hô hấp: P/F (mmHg)',
+
+      [
+
+        ['≥400', 0],
+
+        ['300 đến <400', 1],
+
+        [
+          '200 đến <300; hoặc <200 không hỗ trợ hô hấp',
+          2
+        ],
+
+        [
+          '100 đến <200 có hỗ trợ hô hấp',
+          3
+        ],
+
+        [
+          '<100 có hỗ trợ hô hấp',
+          4
+        ]
+
+      ]
+
+    ),
+
+
+    // Đông máu
+
+    bdNumber(
+
+      'platelet',
+
+      'Tiểu cầu',
+
+      'G/L'
+
+    ),
+
+
+    // Gan
+
+    bdNumber(
+
+      'bilirubin',
+
+      'Bilirubin toàn phần',
+
+      'mg/dL'
+
+    ),
+
+
+    // Tim mạch
+
+    bdGroup(
+
+      'cv',
+
+      'Tim mạch: chọn mức cao nhất phù hợp',
+
+      [
+
+        [
+          'MAP ≥70, không thuốc thuộc tiêu chí',
+          0
+        ],
+
+        [
+          'MAP <70, không thuốc thuộc tiêu chí',
+          1
+        ],
+
+        [
+          'Dopamine >0 đến 5 hoặc dobutamine bất kỳ liều',
+          2
+        ],
+
+        [
+          'Dopamine >5 đến 15 hoặc epinephrine/norepinephrine >0 đến 0,1',
+          3
+        ],
+
+        [
+          'Dopamine >15 hoặc epinephrine/norepinephrine >0,1',
+          4
+        ]
+
+      ]
+
+    ),
+
+
+    // Thần kinh
+
+    bdNumber(
+
+      'gcs',
+
+      'Glasgow',
+
+      'điểm',
+
+      3, 15, true
+
+    ),
+
+
+    // Thận
+
+    bdNumber(
+
+      'creatinine',
+
+      'Creatinin',
+
+      'mg/dL'
+
+    ),
+
+
+    bdSelect(
+
+      'urine',
+
+      'Nước tiểu trong 24 giờ',
+
+      [
+
+        ['≥500 mL', 0],
+
+        ['200 đến <500 mL', 3],
+
+        ['<200 mL', 4],
+
+        [
+          'Chưa có đủ số liệu 24 giờ',
+          -1
+        ]
+
+      ]
+
+    )
+
+  ];
+
+
+  sofa.fields.find(
+
+    f => f.id === 'cv'
+
+  ).note =
+
+    'Liều µg/kg/phút, thuốc truyền ít nhất 1 giờ. Không quy đổi thuốc ngoài bảng thành dopamine.';
+
+
+  sofa.scope =
+
+    'Người lớn từ 18 tuổi; SOFA cổ điển, không phải SOFA-2.';
+
+
+  sofa.note =
+
+    'Chọn giá trị xấu nhất từng hệ trong cùng cửa sổ 24 giờ. Quy ước ranh giới liên tục: bilirubin ≥12 và creatinin ≥5 mg/dL tính 4 điểm. GCS cần đánh giá ảnh hưởng an thần. Tổng SOFA không phải độ nặng chuẩn hóa hoặc chẩn đoán sepsis đơn độc.';
+
+
+  sofa.calculate = v => {
+
+
+    if (!num(v.age, 18)) {
+
+      return invalid(
+
+        'Chưa xác nhận phạm vi người lớn'
+
+      );
+
+    }
+
+
+    if (
+
+      ![
+
+        v.platelet,
+
+        v.bilirubin,
+
+        v.creatinine
+
+      ].every(x => num(x)) ||
+
+      !Number.isInteger(v.gcs) ||
+
+      v.gcs < 3 ||
+
+      v.gcs > 15 ||
+
+      !allowed(v.resp, [0, 1, 2, 3, 4]) ||
+
+      !allowed(v.cv, [0, 1, 2, 3, 4]) ||
+
+      !allowed(v.urine, [-1, 0, 3, 4])
+
+    ) {
+
+      return invalid(
+
+        'Chưa đủ thông số hợp lệ'
+
+      );
+
+    }
+
+
+    // Đông máu
+
+    const coag =
+
+      v.platelet < 20 ? 4 :
+
+      v.platelet < 50 ? 3 :
+
+      v.platelet < 100 ? 2 :
+
+      v.platelet < 150 ? 1 : 0;
+
+
+    // Gan
+
+    const liver =
+
+      v.bilirubin >= 12 ? 4 :
+
+      v.bilirubin >= 6 ? 3 :
+
+      v.bilirubin >= 2 ? 2 :
+
+      v.bilirubin >= 1.2 ? 1 : 0;
+
+
+    // Thần kinh
+
+    const cns =
+
+      v.gcs < 6 ? 4 :
+
+      v.gcs < 10 ? 3 :
+
+      v.gcs < 13 ? 2 :
+
+      v.gcs < 15 ? 1 : 0;
+
+
+    // Thận
+
+    const cr =
+
+      v.creatinine >= 5 ? 4 :
+
+      v.creatinine >= 3.5 ? 3 :
+
+      v.creatinine >= 2 ? 2 :
+
+      v.creatinine >= 1.2 ? 1 : 0;
+
+
+    // Không cộng trùng Creatinin và nước tiểu
+
+    const renal =
+
+      Math.max(cr, v.urine);
+
+
+    const total =
+
+      v.resp +
+
+      coag +
+
+      liver +
+
+      v.cv +
+
+      cns +
+
+      renal;
+
+
+    return {
+
+      ...bdResult(
+
+        total,
+
+        24,
+
+        `Hô hấp ${v.resp}; đông máu ${coag}; gan ${liver}; tim mạch ${v.cv}; thần kinh ${cns}; thận ${renal}.\n` +
+
+        (
+
+          v.urine === -1 && renal < 4
+
+            ? 'Thiếu nước tiểu 24 giờ; điểm là mức ghi nhận, có thể cao hơn.\n'
+
+            : ''
+
+        ) +
+
+        'Sepsis-3 cần nhiễm trùng và tăng cấp SOFA ≥2 so với nền.',
+
+        'neutral'
+
+      ),
+
+      total
+
+    };
+
+  };
+
+
+  // Loại bỏ cấu trúc SOFA cũ
+
+  delete sofa.groups;
+
+  delete sofa.evaluate;
+
+
+  sofa.references.push(
+
+    bdRef(
+
+      'Singer M et al. Sepsis-3. JAMA 2016. Table 1.',
+
+      'https://jamanetwork.com/journals/jama/fullarticle/2492881'
+
+    ),
+
+    bdRef(
+
+      'SOFA-2 (2025), phiên bản riêng chưa tích hợp.',
+
+      'https://doi.org/10.1001/jama.2025.20516'
+
+    )
+
+  );
+
+
+  // ========================================
+  // 5–6. PIM-3 VÀ PRISM IV
+  // ========================================
+
+  for (const id of ['pim3', 'prism4']) {
+
+    const item = get(id);
+
+
+    item.planned = true;
+
+
+    item.subtitle =
+
+      'Tạm khóa - chưa xác minh đầy đủ mô hình và mã hóa';
+
+
+    item.note +=
+
+      ' Không dùng tỷ lệ tử vong chưa hiệu chỉnh để quyết định giới hạn điều trị cá thể.';
+
+  }
+
+
+})();
+
+// ==========================================
+// KẾT THÚC v0.7.5.2c
+// ==========================================

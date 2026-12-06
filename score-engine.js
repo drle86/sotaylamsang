@@ -18,11 +18,15 @@ function scoreEscape(value) {
 function scoreFormat(value) {
 
   if (typeof value !== 'number') {
-    return String(value);
+    return String(value ?? 'Chưa rõ');
+  }
+
+  if (!Number.isFinite(value)) {
+    return 'Không hợp lệ';
   }
 
   return new Intl.NumberFormat('vi-VN', {
-    maximumFractionDigits: 4
+    maximumSignificantDigits: 8
   }).format(value);
 
 }
@@ -197,9 +201,9 @@ function renderScoreV6(id) {
 
               <option value="${i}">
                 ${scoreEscape(o.label)}
-                ${f.type === 'score' ?
-                  ' — ' + o.value + ' đ' :
-                  ''}
+                ${f.type === 'score' && o.value !== -1 ?
+  ' — ' + o.value + ' đ' :
+  ''}
               </option>
 
             `).join('')}
@@ -297,7 +301,21 @@ function updateScoreV6(item, fields) {
       .getElementById('score_' + f.id)
       .value.trim();
 
-    if (raw === '') continue;
+    if (raw === '') {
+
+  if (f.optional === true) {
+
+    values[f.id] = null;
+
+    labels.push(
+      f.label + ': Chưa có dữ liệu'
+    );
+
+  }
+
+  continue;
+
+}
 
     if (f.options) {
 
@@ -309,8 +327,8 @@ function updateScoreV6(item, fields) {
 
       labels.push(
         f.label + ': ' + option.label +
-        (f.type === 'score' ?
-          ' (' + option.value + ' đ)' : '')
+        (f.type === 'score' && option.value !== -1 ?
+  ' (' + option.value + ' đ)' : '')
       );
 
     } else {
@@ -353,7 +371,15 @@ function updateScoreV6(item, fields) {
 
   // Không tự mặc định thông số chưa nhập = 0
 
-  if (completed !== fields.length) {
+  if (fields.some(f =>
+
+  f.optional !== true &&
+
+  !Object.prototype.hasOwnProperty.call(
+    values, f.id
+  )
+
+)) {
 
     box.innerHTML = `
 
@@ -361,10 +387,10 @@ function updateScoreV6(item, fields) {
         Chưa đủ thông số
       </div>
 
-      <div class="res-detail">
-        Đã đánh giá ${completed}/${fields.length}
-        tiêu chí.
-      </div>
+      <div class="res-detail"
+     style="white-space:pre-line">
+  ${scoreEscape(result.detail || '')}
+</div>
 
     `;
 
@@ -424,18 +450,38 @@ function updateScoreV6(item, fields) {
 
     const copyText = [
 
-      item.title,
+  'SỔ TAY LÂM SÀNG v' + APP_VERSION,
 
-      ...labels,
+  'Bản phát triển - chưa kiểm định lâm sàng.',
 
-      result.title,
+  'Thời điểm đánh giá: ' +
+    new Date().toLocaleString('vi-VN'),
 
-      result.detail || '',
+  '',
 
-      ...(item.references || [])
-        .map(ref => ref.text)
+  item.title,
 
-    ].filter(Boolean).join('\n');
+  item.scope
+    ? 'Phạm vi: ' + item.scope
+    : '',
+
+  ...labels,
+
+  result.title,
+
+  result.detail || '',
+
+  item.note || '',
+
+  'Tài liệu tham khảo:',
+
+  ...(item.references || [])
+    .map(ref => [
+      ref.text,
+      ref.url || ''
+    ].filter(Boolean).join('\n'))
+
+].filter(Boolean).join('\n');
 
 
     copy.disabled = false;

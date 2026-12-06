@@ -1,0 +1,3854 @@
+
+// ==========================================
+// CLINICAL TESTS - v0.7.5.1
+// Chạy bằng Node.js, không nạp vào trình duyệt.
+// ==========================================
+
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+
+const ctx = vm.createContext({ console });
+
+const files = [
+
+  'config.js',
+  'data-bangdiem.js',
+  'score-engine.js',
+  'diagnosis-engine.js',
+  'data-chandoan.js',
+  'data-phacdo.js',
+  'data-tinhlieu.js'
+
+];
+
+
+// ==========================================
+// NẠP DỮ LIỆU
+// ==========================================
+
+for (const file of files) {
+
+  vm.runInContext(
+
+    fs.readFileSync(file, 'utf8'),
+
+    ctx,
+
+    { filename: file }
+
+  );
+
+}
+
+const run = code =>
+  vm.runInContext(code, ctx);
+
+let pass = 0;
+let fail = 0;
+
+
+// ==========================================
+// BỘ MÁY KIỂM THỬ
+// ==========================================
+
+function test(name, fn) {
+
+  try {
+
+    fn();
+
+    pass++;
+
+    console.log('PASS', name);
+
+  } catch (e) {
+
+    fail++;
+
+    console.error(
+      'FAIL', name, e.message
+    );
+
+  }
+
+}
+
+
+// ==========================================
+// KIỂM TRA CẤU TRÚC DỮ LIỆU
+// ==========================================
+
+const lists = [
+
+  'DATA_BANG_DIEM',
+  'DATA_CHAN_DOAN',
+  'DATA_PHAC_DO',
+  'DATA_TINH_LIEU'
+
+];
+
+
+for (const list of lists) {
+
+  const items = run(list);
+
+
+  // Không được trùng ID nội dung.
+
+  test(list + ' unique IDs', () => {
+
+    assert.equal(
+
+      new Set(
+        items.map(x => x.id)
+      ).size,
+
+      items.length
+
+    );
+
+  });
+
+
+  for (const item of items) {
+
+    const fields =
+
+      item.sections?.flatMap(s => s.fields) ||
+
+      item.fields ||
+
+      item.groups;
+
+
+    // Không được trùng ID trường nhập.
+
+    if (fields) {
+
+      test(item.id + ' unique fields', () => {
+
+        assert.equal(
+
+          new Set(
+            fields.map(x => x.id)
+          ).size,
+
+          fields.length
+
+        );
+
+      });
+
+    }
+
+
+    // Không được phát sinh lỗi khi
+    // toàn bộ tiêu chí chưa được nhập.
+
+    if (list === 'DATA_CHAN_DOAN') {
+
+      test(item.id + ' empty input', () => {
+
+        const values = Object.fromEntries(
+
+          fields.map(f => [f.id, null])
+
+        );
+
+        const result =
+          item.calculate(values);
+
+        assert.ok(
+
+          typeof result.title === 'string' &&
+
+          result.title.length
+
+        );
+
+      });
+
+    }
+
+  }
+
+}
+
+
+// ==========================================
+// KIỂM TRA LOGIC BA TRẠNG THÁI
+// ==========================================
+
+test('three state logic', () => {
+
+  assert.equal(
+
+    run('dxAnd(true,null)'),
+
+    null
+
+  );
+
+  assert.equal(
+
+    run('dxAnd(false,null)'),
+
+    false
+
+  );
+
+  assert.equal(
+
+    run('dxOr(false,null)'),
+
+    null
+
+  );
+
+  assert.equal(
+
+    run('dxOr(true,null)'),
+
+    true
+
+  );
+
+  assert.equal(
+
+    run('dxAtLeast([true,null,false],2)'),
+
+    null
+
+  );
+
+});
+
+
+// ==========================================
+// HÀM GỌI THUẬT TOÁN
+// ==========================================
+
+const calc = (list, id, values) =>
+
+  run(list)
+
+    .find(x => x.id === id)
+
+    .calculate(values);
+
+
+// ==========================================
+// KIỂM TRA CÔNG THỨC
+// ==========================================
+
+test('BSA', () => {
+
+  const result = calc(
+
+    'DATA_TINH_LIEU',
+
+    'bsa',
+
+    {
+      weight: 36,
+      height: 100
+    }
+
+  );
+
+  assert.equal(result[0].value, 1);
+
+});
+
+
+test('dose weight', () => {
+
+  const result = calc(
+
+    'DATA_TINH_LIEU',
+
+    'dose-weight',
+
+    {
+      weight: 10,
+      dose: 5
+    }
+
+  );
+
+  assert.equal(result[0].value, 50);
+
+});
+
+
+test('fluid rate', () => {
+
+  const result = calc(
+
+    'DATA_TINH_LIEU',
+
+    'fluid-rate',
+
+    {
+      volume: 120,
+      hours: 4
+    }
+
+  );
+
+  assert.equal(result[0].value, 30);
+
+});
+
+
+test('VIS', () => {
+
+  const result = calc(
+
+    'DATA_BANG_DIEM',
+
+    'vis',
+
+    {
+
+      dopamine: 0,
+      dobutamine: 0,
+      epi: 0.1,
+      norepi: 0.2,
+      milrinone: 0,
+      vasopressin: 0,
+      vasoUnit: 'u_min'
+
+    }
+
+  );
+
+  assert.equal(
+
+    result.title,
+
+    'VIS = 30'
+
+  );
+
+});
+
+
+// ==========================================
+// KIỂM THỬ CHUYÊN MÔN v0.7.5.2a
+// ==========================================
+
+const phxBase = {
+
+  eligible: 1,
+  age: 36,
+  infection: 1,
+
+  support: 0,
+  fio2: 21,
+  pao2: 100,
+  spo2: 98,
+
+  vaso: 0,
+  lactate: 1,
+  map: 60,
+
+  platelet: 150,
+  inr: 1,
+  ddimer: 1,
+  fibrinogen: 2,
+
+  gcs: 15,
+  pupil: 0,
+
+  review: 1
+
+};
+
+
+const phx = v => calc(
+
+  'DATA_BANG_DIEM',
+
+  'phoenix',
+
+  { ...phxBase, ...v }
+
+);
+
+
+const psofa = v => calc(
+
+  'DATA_BANG_DIEM',
+
+  'psofa',
+
+  {
+
+    age: 36,
+    resp: 0,
+    platelet: 150,
+    bilirubin: 0.5,
+    map: 90,
+    vaso: 0,
+    gcs: 0,
+    creatinine: 0.1,
+
+    ...v
+
+  }
+
+);
+
+
+const pews = v => calc(
+
+  'DATA_BANG_DIEM',
+
+  'bedside-pews',
+
+  {
+
+    age: 2,
+    hr: 105,
+    sbp: 100,
+    crt: 0,
+    rr: 30,
+    effort: 0,
+    spo2: 98,
+    oxygen: 0,
+
+    ...v
+
+  }
+
+);
+
+
+// ==========================================
+// PHOENIX - 12 NHÓM KIỂM THỬ
+// ==========================================
+
+test('Phoenix zero', () => {
+
+  assert.equal(phx({}).total, 0);
+
+});
+
+
+test('Phoenix maximum', () => {
+
+  const r = phx({
+
+    support: 2,
+    fio2: 100,
+    pao2: 60,
+
+    vaso: 2,
+    lactate: 11,
+    map: 20,
+
+    platelet: 50,
+    inr: 2,
+    ddimer: 3,
+    fibrinogen: 0.5,
+
+    gcs: 5,
+    pupil: 1
+
+  });
+
+  assert.equal(r.total, 13);
+
+});
+
+
+test('Phoenix P/F boundaries', () => {
+
+  for (const [p, expected] of [
+
+    [99, 3],
+    [100, 2],
+    [199, 2],
+    [200, 1],
+    [399, 1],
+    [400, 0]
+
+  ]) {
+
+    const r = phx({
+
+      support: 2,
+      fio2: 100,
+      pao2: p,
+      spo2: null
+
+    });
+
+    assert.equal(
+      r.components.resp,
+      expected
+    );
+
+  }
+
+});
+
+
+test('Phoenix S/F boundaries', () => {
+
+  for (const [spo2, fio2, expected] of [
+
+    [73.5, 50, 3],
+    [74, 50, 2],
+    [87.6, 40, 2],
+    [88, 40, 1]
+
+  ]) {
+
+    const r = phx({
+
+      support: 2,
+      fio2,
+      pao2: null,
+      spo2
+
+    });
+
+    assert.equal(
+      r.components.resp,
+      expected
+    );
+
+  }
+
+
+  // Không dùng S/F khi SpO2 > 97%
+
+  assert.equal(
+
+    phx({
+
+      support: 2,
+      fio2: 100,
+      pao2: null,
+      spo2: 98
+
+    }).components.resp,
+
+    0
+
+  );
+
+});
+
+
+test('Phoenix noninvasive cap', () => {
+
+  assert.equal(
+
+    phx({
+
+      support: 1,
+      fio2: 100,
+      pao2: 60
+
+    }).components.resp,
+
+    1
+
+  );
+
+});
+
+
+test('Phoenix MAP all ages', () => {
+
+  const rows = [
+
+    [0, 17, 31],
+
+    [1, 25, 39],
+
+    [12, 31, 44],
+
+    [24, 32, 45],
+
+    [60, 36, 49],
+
+    [144, 38, 52]
+
+  ];
+
+
+  for (const [age, low, normal] of rows) {
+
+    for (const [map, expected] of [
+
+      [low - 1, 2],
+
+      [low, 1],
+
+      [normal - 1, 1],
+
+      [normal, 0]
+
+    ]) {
+
+      assert.equal(
+
+        phx({ age, map }).components.cv,
+
+        expected
+
+      );
+
+    }
+
+  }
+
+});
+
+
+test('Phoenix lactate boundaries', () => {
+
+  for (const [lactate, expected] of [
+
+    [4.99, 0],
+
+    [5, 1],
+
+    [10.99, 1],
+
+    [11, 2]
+
+  ]) {
+
+    assert.equal(
+
+      phx({ lactate }).components.cv,
+
+      expected
+
+    );
+
+  }
+
+});
+
+
+test('Phoenix coagulation boundaries and cap', () => {
+
+  assert.equal(
+
+    phx({
+
+      platelet: 100,
+      inr: 1.3,
+      ddimer: 2,
+      fibrinogen: 1
+
+    }).components.coag,
+
+    0
+
+  );
+
+  assert.equal(
+    phx({ platelet: 99 }).components.coag,
+    1
+  );
+
+  assert.equal(
+    phx({ inr: 1.31 }).components.coag,
+    1
+  );
+
+  assert.equal(
+    phx({ ddimer: 2.01 }).components.coag,
+    1
+  );
+
+  assert.equal(
+    phx({ fibrinogen: 0.99 }).components.coag,
+    1
+  );
+
+  assert.equal(
+
+    phx({
+
+      platelet: 99,
+      inr: 1.31,
+      ddimer: 2.01,
+      fibrinogen: 0.99
+
+    }).components.coag,
+
+    2
+
+  );
+
+});
+
+
+test('Phoenix neurologic max', () => {
+
+  assert.equal(
+    phx({ gcs: 11 }).components.neuro,
+    0
+  );
+
+  assert.equal(
+    phx({ gcs: 10 }).components.neuro,
+    1
+  );
+
+  assert.equal(
+    phx({ gcs: 3, pupil: 1 }).components.neuro,
+    2
+  );
+
+});
+
+
+test('Phoenix sepsis and shock', () => {
+
+  assert.equal(
+
+    phx({
+      platelet: 99,
+      gcs: 10
+    }).level,
+
+    'warn'
+
+  );
+
+  assert.equal(
+
+    phx({
+      platelet: 99,
+      lactate: 5
+    }).level,
+
+    'danger'
+
+  );
+
+  assert.equal(
+
+    phx({
+      infection: 0,
+      platelet: 99,
+      lactate: 5
+    }).level,
+
+    'neutral'
+
+  );
+
+});
+
+
+test('Phoenix scope and review', () => {
+
+  assert.equal(
+    phx({ age: 216 }).valid,
+    false
+  );
+
+  assert.equal(
+    phx({ eligible: 0 }).valid,
+    false
+  );
+
+  assert.equal(
+    phx({ review: 0 }).valid,
+    false
+  );
+
+  assert.equal(
+    phx({ fio2: 40 }).valid,
+    false
+  );
+
+});
+
+
+test('Phoenix missing variables', () => {
+
+  const r = phx({
+
+    lactate: null,
+    vaso: null,
+    map: null,
+    platelet: null,
+    inr: null,
+    ddimer: null,
+    fibrinogen: null,
+    gcs: null,
+    pupil: -1
+
+  });
+
+  assert.equal(r.total, 0);
+
+});
+
+
+// ==========================================
+// pSOFA - 3 NHÓM KIỂM THỬ
+// ==========================================
+
+test('pSOFA creatinine all ages', () => {
+
+  const rows = [
+
+    [0, [0.8, 1.0, 1.2, 1.6]],
+
+    [1, [0.3, 0.5, 0.8, 1.2]],
+
+    [12, [0.4, 0.6, 1.1, 1.5]],
+
+    [24, [0.6, 0.9, 1.6, 2.3]],
+
+    [60, [0.7, 1.1, 1.8, 2.6]],
+
+    [144, [1.0, 1.7, 2.9, 4.2]]
+
+  ];
+
+
+  for (const [age, limits] of rows) {
+
+    limits.forEach((creatinine, i) => {
+
+      assert.equal(
+
+        psofa({ age, creatinine }).title,
+
+        `Tổng điểm: ${i + 1}/24`
+
+      );
+
+
+      assert.equal(
+
+        psofa({
+
+          age,
+
+          creatinine: creatinine - 0.01
+
+        }).title,
+
+        `Tổng điểm: ${i}/24`
+
+      );
+
+    });
+
+  }
+
+});
+
+
+test('pSOFA MAP all ages', () => {
+
+  for (const [age, map] of [
+
+    [0, 46],
+    [1, 55],
+    [12, 60],
+    [24, 62],
+    [60, 65],
+    [144, 67]
+
+  ]) {
+
+    assert.equal(
+
+      psofa({ age, map }).title,
+
+      'Tổng điểm: 0/24'
+
+    );
+
+    assert.equal(
+
+      psofa({
+
+        age,
+
+        map: map - 1
+
+      }).title,
+
+      'Tổng điểm: 1/24'
+
+    );
+
+  }
+
+});
+
+
+test('pSOFA maximum', () => {
+
+  const r = psofa({
+
+    resp: 4,
+
+    platelet: 19,
+
+    bilirubin: 12,
+
+    map: 20,
+
+    vaso: 4,
+
+    gcs: 4,
+
+    creatinine: 3
+
+  });
+
+  assert.equal(
+    r.title,
+    'Tổng điểm: 24/24'
+  );
+
+});
+
+
+// ==========================================
+// BEDSIDE PEWS - 3 NHÓM KIỂM THỬ
+// ==========================================
+
+test('PEWS zero and maximum', () => {
+
+  assert.equal(
+
+    pews({}).title,
+
+    'Tổng điểm: 0/26'
+
+  );
+
+
+  const r = pews({
+
+    hr: 170,
+
+    sbp: 65,
+
+    crt: 4,
+
+    rr: 71,
+
+    effort: 4,
+
+    spo2: 90,
+
+    oxygen: 4
+
+  });
+
+
+  assert.equal(
+
+    r.title,
+
+    'Tổng điểm: 26/26'
+
+  );
+
+});
+
+
+test('PEWS oxygen saturation boundaries', () => {
+
+  for (const [spo2, expected] of [
+
+    [95, 0],
+
+    [94, 1],
+
+    [91, 1],
+
+    [90, 2]
+
+  ]) {
+
+    assert.equal(
+
+      pews({ spo2 }).title,
+
+      `Tổng điểm: ${expected}/26`
+
+    );
+
+  }
+
+});
+
+
+test('PEWS vital sign boundaries', () => {
+
+  const rows = [
+
+    ['hr', [90, 120, 70, 150, 60, 170]],
+
+    ['sbp', [90, 110, 75, 125, 65, 160]],
+
+    ['rr', [19, 41, 15, 61, 12, 71]]
+
+  ];
+
+
+  const expected = [1, 1, 2, 2, 4, 4];
+
+
+  for (const [key, limits] of rows) {
+
+    limits.forEach((n, i) => {
+
+      assert.equal(
+
+        pews({ [key]: n }).title,
+
+        `Tổng điểm: ${expected[i]}/26`
+
+      );
+
+    });
+
+  }
+
+});
+
+// ==========================================
+// KẾT THÚC TEST v0.7.5.2a
+// ==========================================
+
+// ==========================================
+// v0.7.5.2b - 14 NHÓM KIỂM THỬ
+// ==========================================
+
+{
+
+  // Hàm gọi bảng điểm cần kiểm thử
+
+  const score = (id, overrides = {}) => {
+
+    const item = run('DATA_BANG_DIEM')
+      .find(x => x.id === id);
+
+    const v = Object.fromEntries(
+
+      item.fields.map(f => [
+
+        f.id,
+
+        f.options
+          ? f.options[0].value
+          : null
+
+      ])
+
+    );
+
+    Object.assign(v, overrides);
+
+
+    if (item.calculate) {
+
+      return item.calculate(v);
+
+    }
+
+    return item.evaluate(
+
+      v,
+
+      Object.values(v).reduce(
+        (a, b) => a + b, 0
+      )
+
+    );
+
+  };
+
+
+  const expect = (r, n, max) =>
+
+    assert.equal(
+
+      r.title,
+
+      `Tổng điểm: ${n}/${max}`
+
+    );
+
+
+  // ========================================
+  // 1. PEDIATRIC GLASGOW
+  // ========================================
+
+  test('PGCS min max', () => {
+
+    expect(
+
+      score('pgcs', {
+        eye: 1,
+        verbal: 1,
+        motor: 1
+      }),
+
+      3, 15
+
+    );
+
+    expect(
+
+      score('pgcs', {
+        eye: 4,
+        verbal: 5,
+        motor: 6
+      }),
+
+      15, 15
+
+    );
+
+  });
+
+
+  test('PGCS NT and missing', () => {
+
+    for (const key of [
+      'eye', 'verbal', 'motor'
+    ]) {
+
+      const r = score('pgcs', {
+        [key]: -1
+      });
+
+      assert.match(r.title, /NT/);
+
+      assert.doesNotMatch(
+        r.title,
+        /Tổng điểm/
+      );
+
+    }
+
+    assert.equal(
+
+      score('pgcs', {
+        eye: null
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+
+  // ========================================
+  // 2. PRAM
+  // ========================================
+
+  test('PRAM boundaries', () => {
+
+    for (const [v, n, level] of [
+
+      [{}, 0, 'ok'],
+
+      [{air: 3}, 3, 'ok'],
+
+      [
+        {air: 3, wheeze: 1},
+        4, 'warn'
+      ],
+
+      [
+        {air: 3, wheeze: 2, sternal: 2},
+        7, 'warn'
+      ],
+
+      [
+        {air: 3, wheeze: 3, sternal: 2},
+        8, 'danger'
+      ],
+
+      [
+        {
+          air: 3,
+          wheeze: 3,
+          sternal: 2,
+          scalene: 2,
+          spo2: 2
+        },
+        12, 'danger'
+      ]
+
+    ]) {
+
+      const r = score('pram', {
+
+        ageMonths: 36,
+
+        ...v
+
+      });
+
+      expect(r, n, 12);
+
+      assert.equal(r.level, level);
+
+    }
+
+  });
+
+
+  test('PRAM age and missing', () => {
+
+    for (const ageMonths of [
+      null, 23, 216
+    ]) {
+
+      assert.equal(
+
+        score('pram', {
+          ageMonths
+        }).valid,
+
+        false
+
+      );
+
+    }
+
+    for (const ageMonths of [
+      24, 215
+    ]) {
+
+      expect(
+
+        score('pram', {ageMonths}),
+
+        0, 12
+
+      );
+
+    }
+
+    assert.equal(
+
+      score('pram', {
+
+        ageMonths: 36,
+
+        spo2: null
+
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+
+  // ========================================
+  // 3. WESTLEY
+  // ========================================
+
+  test('Westley boundaries', () => {
+
+    for (const [v, n] of [
+
+      [{}, 0],
+
+      [{stridor: 2}, 2],
+
+      [{retraction: 3}, 3],
+
+      [
+        {stridor: 2, retraction: 3},
+        5
+      ],
+
+      [
+        {
+          stridor: 2,
+          retraction: 3,
+          air: 1
+        },
+        6
+      ],
+
+      [
+        {
+          conscious: 5,
+          cyanosis: 4,
+          stridor: 2
+        },
+        11
+      ],
+
+      [
+        {
+          conscious: 5,
+          cyanosis: 5,
+          stridor: 2
+        },
+        12
+      ],
+
+      [
+        {
+          conscious: 5,
+          cyanosis: 5,
+          stridor: 2,
+          air: 2,
+          retraction: 3
+        },
+        17
+      ]
+
+    ]) {
+
+      expect(
+        score('westley', v),
+        n, 17
+      );
+
+    }
+
+  });
+
+
+  test('Westley red flags', () => {
+
+    for (const v of [
+
+      {air: 2},
+
+      {cyanosis: 4},
+
+      {conscious: 5}
+
+    ]) {
+
+      assert.equal(
+
+        score('westley', v).level,
+
+        'danger'
+
+      );
+
+    }
+
+  });
+
+
+  // ========================================
+  // 4. SILVERMAN-ANDERSEN
+  // ========================================
+
+  test('Silverman min max', () => {
+
+    expect(
+
+      score('silverman'),
+
+      0, 10
+
+    );
+
+    expect(
+
+      score('silverman', {
+
+        upper: 2,
+
+        lower: 2,
+
+        xiphoid: 2,
+
+        nasal: 2,
+
+        grunt: 2
+
+      }),
+
+      10, 10
+
+    );
+
+  });
+
+
+  test('Silverman severity boundaries', () => {
+
+    for (const [v, n, level] of [
+
+      [
+        {upper: 2, lower: 2},
+        4, 'neutral'
+      ],
+
+      [
+        {upper: 2, lower: 2, xiphoid: 1},
+        5, 'warn'
+      ],
+
+      [
+        {
+          upper: 2,
+          lower: 2,
+          xiphoid: 2,
+          nasal: 1
+        },
+        7, 'warn'
+      ],
+
+      [
+        {
+          upper: 2,
+          lower: 2,
+          xiphoid: 2,
+          nasal: 2
+        },
+        8, 'danger'
+      ]
+
+    ]) {
+
+      const r = score('silverman', v);
+
+      expect(r, n, 10);
+
+      assert.equal(r.level, level);
+
+    }
+
+  });
+
+
+  // ========================================
+  // 5. DOWNES
+  // ========================================
+
+  test('Downes min max', () => {
+
+    expect(
+
+      score('downes'),
+
+      0, 10
+
+    );
+
+    expect(
+
+      score('downes', {
+
+        rr: 2,
+
+        cyanosis: 2,
+
+        air: 2,
+
+        grunt: 2,
+
+        retraction: 2
+
+      }),
+
+      10, 10
+
+    );
+
+  });
+
+
+  test('Downes red flags', () => {
+
+    assert.equal(
+
+      score('downes', {
+        rr: 2
+      }).level,
+
+      'danger'
+
+    );
+
+
+    assert.equal(
+
+      score('downes', {
+        cyanosis: 1
+      }).level,
+
+      'danger'
+
+    );
+
+  });
+
+
+  // ========================================
+  // 6. APGAR
+  // ========================================
+
+  test('Apgar time not included in sum', () => {
+
+    for (const time of [
+      1, 5, 10, 15, 20
+    ]) {
+
+      expect(
+
+        score('apgar', {time}),
+
+        0, 10
+
+      );
+
+      expect(
+
+        score('apgar', {
+
+          time,
+
+          appearance: 2,
+
+          pulse: 2,
+
+          grimace: 2,
+
+          activity: 2,
+
+          resp: 2
+
+        }),
+
+        10, 10
+
+      );
+
+    }
+
+  });
+
+
+  test('Apgar repeat boundary', () => {
+
+    // Apgar phút 5 = 6
+
+    assert.match(
+
+      score('apgar', {
+
+        time: 5,
+
+        appearance: 2,
+
+        pulse: 2,
+
+        resp: 2
+
+      }).detail,
+
+      /Đánh giá lại/
+
+    );
+
+
+    // Apgar phút 5 = 7
+
+    assert.doesNotMatch(
+
+      score('apgar', {
+
+        time: 5,
+
+        appearance: 2,
+
+        pulse: 2,
+
+        resp: 2,
+
+        activity: 1
+
+      }).detail,
+
+      /Đánh giá lại/
+
+    );
+
+
+    assert.equal(
+
+      score('apgar', {
+        time: 2
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+
+  // ========================================
+  // 7. CLINICAL DEHYDRATION SCALE
+  // ========================================
+
+  test('CDS boundaries', () => {
+
+    for (const [v, n] of [
+
+      [{}, 0],
+
+      [{eyes: 1}, 1],
+
+      [
+        {eyes: 2, mouth: 2},
+        4
+      ],
+
+      [
+        {eyes: 2, mouth: 2, tears: 1},
+        5
+      ],
+
+      [
+        {
+          eyes: 2,
+          mouth: 2,
+          tears: 2,
+          appearance: 2
+        },
+        8
+      ]
+
+    ]) {
+
+      expect(
+
+        score('cds', {
+
+          ageMonths: 12,
+
+          ...v
+
+        }),
+
+        n, 8
+
+      );
+
+    }
+
+  });
+
+
+  test('CDS scope and missing', () => {
+
+    for (const ageMonths of [
+      null, 0, 37
+    ]) {
+
+      assert.equal(
+
+        score('cds', {
+          ageMonths
+        }).valid,
+
+        false
+
+      );
+
+    }
+
+
+    for (const ageMonths of [1, 36]) {
+
+      expect(
+
+        score('cds', {ageMonths}),
+
+        0, 8
+
+      );
+
+    }
+
+
+    assert.equal(
+
+      score('cds', {
+
+        ageMonths: 12,
+
+        tears: null
+
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+}
+
+// ==========================================
+// KẾT THÚC TEST v0.7.5.2b
+// ==========================================
+
+// ==========================================
+// v0.7.5.2c - 12 NHÓM KIỂM THỬ
+// ==========================================
+
+{
+
+  const b = (id, v) => calc(
+
+    'DATA_BANG_DIEM',
+
+    id,
+
+    v
+
+  );
+
+
+  // ========================================
+  // DỮ LIỆU NỀN KIỂM THỬ
+  // ========================================
+
+  const vis = v => b('vis', {
+
+    dopamine: 0,
+
+    dobutamine: 0,
+
+    epi: 0,
+
+    norepi: 0,
+
+    milrinone: 0,
+
+    vasopressin: 0,
+
+    vasoUnit: 'u_min',
+
+    ...v
+
+  });
+
+
+  const fo = v => b('fluid-overload', {
+
+    weight: 10,
+
+    hours: 24,
+
+    input: 1500,
+
+    output: 1000,
+
+    anchor: 'picu',
+
+    ...v
+
+  });
+
+
+  const dic = v => b('isth-dic', {
+
+    underlying: 1,
+
+    platelet: 100,
+
+    fibrin: 0,
+
+    pt: 0,
+
+    fibrinogen: 1,
+
+    ...v
+
+  });
+
+
+  const sofa = v => b('sofa', {
+
+    age: 30,
+
+    resp: 0,
+
+    platelet: 150,
+
+    bilirubin: 0.5,
+
+    cv: 0,
+
+    gcs: 15,
+
+    creatinine: 0.5,
+
+    urine: 0,
+
+    ...v
+
+  });
+
+
+  // ========================================
+  // 1. VIS
+  // ========================================
+
+  test('VIS coefficients', () => {
+
+    assert.equal(
+
+      vis({
+
+        dopamine: 5,
+
+        dobutamine: 5,
+
+        epi: 0.1,
+
+        norepi: 0.2,
+
+        milrinone: 0.5,
+
+        vasopressin: 0.001
+
+      }).total,
+
+      55
+
+    );
+
+
+    assert.equal(
+
+      vis({}).total,
+
+      0
+
+    );
+
+  });
+
+
+  test('VIS units', () => {
+
+    for (const [vasoUnit, vasopressin] of [
+
+      ['u_min', 0.001],
+
+      ['mu_min', 1],
+
+      ['u_hour', 0.06],
+
+      ['mu_hour', 60]
+
+    ]) {
+
+      assert.equal(
+
+        vis({
+
+          vasoUnit,
+
+          vasopressin
+
+        }).total,
+
+        10
+
+      );
+
+    }
+
+  });
+
+
+  test('VIS invalid', () => {
+
+    assert.equal(
+
+      vis({
+
+        vasoUnit: null
+
+      }).valid,
+
+      false
+
+    );
+
+
+    assert.equal(
+
+      vis({
+
+        epi: -1
+
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+
+  // ========================================
+  // 2. CÂN BẰNG DỊCH
+  // ========================================
+
+  test('CFB signed', () => {
+
+    assert.equal(
+
+      fo({}).percent,
+
+      5
+
+    );
+
+
+    assert.equal(
+
+      fo({
+
+        input: 1000,
+
+        output: 1500
+
+      }).percent,
+
+      -5
+
+    );
+
+
+    assert.equal(
+
+      fo({
+
+        input: 0,
+
+        output: 0
+
+      }).percent,
+
+      0
+
+    );
+
+  });
+
+
+  test('CFB invalid', () => {
+
+    for (const v of [
+
+      {weight: 0},
+
+      {hours: 0},
+
+      {anchor: null},
+
+      {input: -1}
+
+    ]) {
+
+      assert.equal(
+
+        fo(v).valid,
+
+        false
+
+      );
+
+    }
+
+  });
+
+
+  // ========================================
+  // 3. ISTH-DIC
+  // ========================================
+
+  test('DIC boundaries', () => {
+
+
+    // Ranh giới tiểu cầu
+
+    for (const [platelet, total] of [
+
+      [100, 0],
+
+      [99, 1],
+
+      [50, 1],
+
+      [49, 2]
+
+    ]) {
+
+      assert.equal(
+
+        dic({platelet}).total,
+
+        total
+
+      );
+
+    }
+
+
+    // Ranh giới PT
+
+    for (const [pt, total] of [
+
+      [2.99, 0],
+
+      [3, 1],
+
+      [5.99, 1],
+
+      [6, 2]
+
+    ]) {
+
+      assert.equal(
+
+        dic({pt}).total,
+
+        total
+
+      );
+
+    }
+
+
+    // Ranh giới fibrinogen
+
+    assert.equal(
+
+      dic({
+
+        fibrinogen: 0.99
+
+      }).total,
+
+      1
+
+    );
+
+  });
+
+
+  test('DIC threshold', () => {
+
+    assert.equal(
+
+      dic({
+
+        platelet: 49,
+
+        fibrin: 2
+
+      }).total,
+
+      4
+
+    );
+
+
+    assert.equal(
+
+      dic({
+
+        platelet: 49,
+
+        fibrin: 3
+
+      }).level,
+
+      'warn'
+
+    );
+
+
+    assert.equal(
+
+      dic({
+
+        platelet: 49,
+
+        fibrin: 3,
+
+        pt: 6,
+
+        fibrinogen: 0.9
+
+      }).total,
+
+      8
+
+    );
+
+  });
+
+
+  test('DIC scope', () => {
+
+    assert.equal(
+
+      dic({
+
+        underlying: -1
+
+      }).valid,
+
+      false
+
+    );
+
+
+    assert.equal(
+
+      dic({
+
+        platelet: null
+
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+
+  // ========================================
+  // 4. SOFA-1 NGƯỜI LỚN
+  // ========================================
+
+  test('SOFA min max', () => {
+
+    assert.equal(
+
+      sofa({}).total,
+
+      0
+
+    );
+
+
+    assert.equal(
+
+      sofa({
+
+        resp: 4,
+
+        platelet: 19,
+
+        bilirubin: 12,
+
+        cv: 4,
+
+        gcs: 3,
+
+        creatinine: 5
+
+      }).total,
+
+      24
+
+    );
+
+  });
+
+
+  test('SOFA renal max', () => {
+
+
+    // Không cộng điểm creatinin và nước tiểu
+
+    assert.equal(
+
+      sofa({
+
+        creatinine: 3.5,
+
+        urine: 4
+
+      }).total,
+
+      4
+
+    );
+
+
+    assert.equal(
+
+      sofa({
+
+        creatinine: 5,
+
+        urine: 3
+
+      }).total,
+
+      4
+
+    );
+
+
+    assert.equal(
+
+      sofa({
+
+        urine: -1
+
+      }).total,
+
+      0
+
+    );
+
+  });
+
+
+  test('SOFA scope and boundaries', () => {
+
+    assert.equal(
+
+      sofa({
+
+        age: 17
+
+      }).valid,
+
+      false
+
+    );
+
+
+    assert.equal(
+
+      sofa({
+
+        bilirubin: 12
+
+      }).total,
+
+      4
+
+    );
+
+
+    assert.equal(
+
+      sofa({
+
+        creatinine: 5
+
+      }).total,
+
+      4
+
+    );
+
+
+    assert.equal(
+
+      sofa({
+
+        gcs: null
+
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+
+  // ========================================
+  // 5–6. KIỂM TRA TRẠNG THÁI TẠM KHÓA
+  // ========================================
+
+  test('Mortality models locked', () => {
+
+    for (const id of ['pim3', 'prism4']) {
+
+      assert.equal(
+
+        run('DATA_BANG_DIEM')
+
+          .find(x => x.id === id)
+
+          .planned,
+
+        true
+
+      );
+
+    }
+
+  });
+
+}
+
+// ==========================================
+// KẾT THÚC TEST v0.7.5.2c
+// ==========================================
+
+// ==========================================
+// v0.7.5.3a - KIỂM THỬ CHẨN ĐOÁN
+// ==========================================
+
+{
+
+  // Tạo dữ liệu mặc định giống giao diện.
+  // Mọi tiêu chí chưa đánh giá đều là null.
+
+  const dx = (id, overrides = {}) => {
+
+    const item = run('DATA_CHAN_DOAN')
+      .find(x => x.id === id);
+
+    const fields = item.sections
+      .flatMap(s => s.fields);
+
+    const values = Object.fromEntries(
+
+      fields.map(f => [f.id, null])
+
+    );
+
+    return item.calculate({
+
+      ...values,
+
+      ...overrides
+
+    });
+
+  };
+
+
+  const k = v => dx('kawasaki', v);
+
+  const h = v => dx('hcth', {
+
+    age: 5,
+
+    ...v
+
+  });
+
+
+  // ========================================
+  // DỮ LIỆU NỀN KAWASAKI
+  // ========================================
+
+  const base = {
+
+    extremities: true,
+
+    rash: true,
+
+    conjunctiva: false,
+
+    oral: false,
+
+    node: false,
+
+    alternative: false,
+
+    age: 36,
+
+    fever: 8,
+
+    crp: 30,
+
+    anemia: true,
+
+    alt: true,
+
+    platelet: 450
+
+  };
+
+
+  // ========================================
+  // 1. KAWASAKI - 8 NHÓM TEST
+  // ========================================
+
+  test('Kawasaki complete day 4', () => {
+
+    assert.match(
+
+      k({
+
+        ...base,
+
+        conjunctiva: true,
+
+        oral: true,
+
+        fever: 4
+
+      }).title,
+
+      /điển hình/
+
+    );
+
+  });
+
+
+  test('Kawasaki early day 3', () => {
+
+    assert.match(
+
+      k({
+
+        ...base,
+
+        conjunctiva: true,
+
+        oral: true,
+
+        fever: 3
+
+      }).title,
+
+      /sớm/
+
+    );
+
+  });
+
+
+  test('Kawasaki incomplete 3 labs', () => {
+
+    assert.match(
+
+      k(base).title,
+
+      /Phù hợp thuật toán/
+
+    );
+
+  });
+
+
+  test('Kawasaki platelet day 7', () => {
+
+    assert.doesNotMatch(
+
+      k({
+
+        ...base,
+
+        fever: 7
+
+      }).title,
+
+      /Phù hợp thuật toán/
+
+    );
+
+  });
+
+
+  test('Kawasaki unknown principal criteria', () => {
+
+    assert.match(
+
+      k({
+
+        ...base,
+
+        conjunctiva: null,
+
+        oral: null,
+
+        node: null
+
+      }).title,
+
+      /Cần đánh giá/
+
+    );
+
+  });
+
+
+  test('Kawasaki alternative diagnosis', () => {
+
+    assert.match(
+
+      k({
+
+        ...base,
+
+        alternative: true
+
+      }).title,
+
+      /phân biệt/
+
+    );
+
+  });
+
+
+  test('Kawasaki infant boundary', () => {
+
+    assert.match(
+
+      k({
+
+        ...base,
+
+        age: 6,
+
+        extremities: false,
+
+        rash: false
+
+      }).title,
+
+      /Phù hợp thuật toán/
+
+    );
+
+  });
+
+
+  test('Kawasaki ESR boundary', () => {
+
+    assert.match(
+
+      k({
+
+        ...base,
+
+        crp: 29,
+
+        esr: 40
+
+      }).title,
+
+      /Phù hợp thuật toán/
+
+    );
+
+  });
+
+
+  // ========================================
+  // 2. HỘI CHỨNG THẬN HƯ - 10 NHÓM TEST
+  // ========================================
+
+  test('NS diagnostic boundary', () => {
+
+    assert.match(
+
+      h({
+
+        upcr: 200,
+
+        albumin: 29.9
+
+      }).detail,
+
+      /Đạt định nghĩa/
+
+    );
+
+  });
+
+
+  test('NS albumin boundary', () => {
+
+    assert.match(
+
+      h({
+
+        upcr: 200,
+
+        albumin: 30,
+
+        edema: true
+
+      }).detail,
+
+      /Chưa đạt/
+
+    );
+
+  });
+
+
+  test('NS edema if albumin unavailable', () => {
+
+    assert.match(
+
+      h({
+
+        upcr: 200,
+
+        albuminUnavailable: true,
+
+        edema: true
+
+      }).detail,
+
+      /Đạt định nghĩa/
+
+    );
+
+  });
+
+
+  test('NS complete remission conflict', () => {
+
+    assert.equal(
+
+      h({
+
+        upcr: 21,
+
+        completeRemission: true
+
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+
+  test('NS partial remission conflict', () => {
+
+    assert.equal(
+
+      h({
+
+        upcr: 200,
+
+        partialRemission: true
+
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+
+  test('NS late responder', () => {
+
+    assert.match(
+
+      h({
+
+        episode: 'initial',
+
+        standardSteroid: true,
+
+        response4: 'partial',
+
+        response6: 'complete',
+
+        confirmationDone: true
+
+      }).detail,
+
+      /đáp ứng muộn/
+
+    );
+
+  });
+
+
+  test('NS secondary SRNS', () => {
+
+    assert.match(
+
+      h({
+
+        episode: 'relapse',
+
+        standardSteroid: true,
+
+        response4: 'partial',
+
+        priorSSNS: true
+
+      }).detail,
+
+      /secondary SRNS/
+
+    );
+
+  });
+
+
+  test('NS FRNS without confirmed SSNS', () => {
+
+    assert.doesNotMatch(
+
+      h({
+
+        relapse6: 2
+
+      }).detail,
+
+      /Đạt tiêu chí FRNS/
+
+    );
+
+  });
+
+
+  test('NS FRNS with confirmed SSNS', () => {
+
+    assert.match(
+
+      h({
+
+        relapse12: 3,
+
+        priorSSNS: true
+
+      }).detail,
+
+      /Đạt tiêu chí FRNS/
+
+    );
+
+  });
+
+
+  test('NS age restriction', () => {
+
+    assert.equal(
+
+      h({
+
+        age: 0.9
+
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+}
+
+// ==========================================
+// KẾT THÚC TEST v0.7.5.3a
+// ==========================================
+
+// ==========================================
+// v0.7.5.3b - 24 NHÓM KIỂM THỬ
+// ==========================================
+
+{
+
+  const dx = (id, overrides = {}) => {
+
+    const item = run('DATA_CHAN_DOAN')
+
+      .find(x => x.id === id);
+
+
+    const fields = item.sections
+
+      .flatMap(s => s.fields);
+
+
+    const values = Object.fromEntries(
+
+      fields.map(f => [f.id, null])
+
+    );
+
+
+    return item.calculate({
+
+      ...values,
+
+      ...overrides
+
+    });
+
+  };
+
+
+  const sepsis = v => dx(
+
+    'pediatric-sepsis',
+
+    {
+
+      age: 3,
+
+      birthAdmission: false,
+
+      premature: false,
+
+      infection: true,
+
+      resp: 0,
+
+      cv: 0,
+
+      coag: 0,
+
+      neuro: 0,
+
+      ...v
+
+    }
+
+  );
+
+
+  const duke = v => dx(
+
+    'infective-endocarditis',
+
+    {
+
+      rejected: false,
+
+      pathology: false,
+
+      ...v
+
+    }
+
+  );
+
+
+  const hlh = v => dx(
+
+    'hlh',
+
+    {
+
+      gene: false,
+
+      newborn: false,
+
+      ...v
+
+    }
+
+  );
+
+
+  const misc = v => dx(
+
+    'misc',
+
+    {
+
+      age: 8,
+
+      fever: true,
+
+      hospital: true,
+
+      alternative: false,
+
+      crp: 30,
+
+      cardiac: true,
+
+      gi: true,
+
+      deathRecord: false,
+
+      ...v
+
+    }
+
+  );
+
+
+  const tb = v => dx(
+
+    'pediatric-tb',
+
+    v
+
+  );
+
+
+  const hfmd = v => dx(
+
+    'hfmd',
+
+    {
+
+      clinical: true,
+
+      ...v
+
+    }
+
+  );
+
+
+  // ========================================
+  // 1. PHOENIX - 4 TEST
+  // ========================================
+
+  test('Sepsis complete boundaries', () => {
+
+    assert.match(
+
+      sepsis({resp: 1}).title,
+
+      /Chưa đạt/
+
+    );
+
+
+    assert.match(
+
+      sepsis({resp: 2}).title,
+
+      /Đạt tiêu chuẩn nhiễm khuẩn huyết/
+
+    );
+
+
+    assert.equal(
+
+      sepsis({
+
+        resp: 1,
+
+        cv: 1
+
+      }).level,
+
+      'danger'
+
+    );
+
+  });
+
+
+  test('Sepsis incomplete with shock', () => {
+
+    assert.match(
+
+      sepsis({
+
+        resp: 2,
+
+        cv: 1,
+
+        coag: null,
+
+        neuro: null
+
+      }).title,
+
+      /sốc nhiễm khuẩn/
+
+    );
+
+  });
+
+
+  test('Sepsis missing cardiovascular', () => {
+
+    assert.match(
+
+      sepsis({
+
+        resp: 2,
+
+        cv: null
+
+      }).title,
+
+      /chưa phân loại được sốc/
+
+    );
+
+  });
+
+
+  test('Sepsis scope and invalid values', () => {
+
+    assert.equal(
+
+      sepsis({age: 18}).valid,
+
+      false
+
+    );
+
+
+    assert.equal(
+
+      sepsis({resp: 4}).valid,
+
+      false
+
+    );
+
+
+    assert.equal(
+
+      sepsis({
+
+        birthAdmission: true
+
+      }).valid,
+
+      false
+
+    );
+
+
+    assert.match(
+
+      sepsis({
+
+        resp: 1,
+
+        coag: null
+
+      }).title,
+
+      /Chưa đủ dữ liệu/
+
+    );
+
+  });
+
+
+  // ========================================
+  // 2. DUKE - 4 TEST
+  // ========================================
+
+  test('Duke definite combinations', () => {
+
+    for (const v of [
+
+      {
+
+        majorMicro: true,
+
+        majorImaging: true
+
+      },
+
+      {
+
+        majorMicro: true,
+
+        fever: true,
+
+        vascular: true,
+
+        immune: true
+
+      },
+
+      {
+
+        predisposition: true,
+
+        fever: true,
+
+        vascular: true,
+
+        immune: true,
+
+        minorMicro: true
+
+      }
+
+    ]) {
+
+      assert.match(
+
+        duke(v).title,
+
+        /xác định/
+
+      );
+
+    }
+
+  });
+
+
+  test('Duke possible', () => {
+
+    assert.match(
+
+      duke({
+
+        majorMicro: true,
+
+        fever: true
+
+      }).title,
+
+      /có thể/
+
+    );
+
+  });
+
+
+  test('Duke surgical overlap', () => {
+
+    assert.equal(
+
+      duke({
+
+        majorSurgery: true,
+
+        majorImaging: true
+
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+
+  test('Duke microbiology overlap', () => {
+
+    assert.equal(
+
+      duke({
+
+        majorMicro: true,
+
+        minorMicro: true
+
+      }).valid,
+
+      false
+
+    );
+
+
+    assert.equal(
+
+      duke({
+
+        majorImaging: true,
+
+        minorImaging: true
+
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+
+  // ========================================
+  // 3. HLH - 4 TEST
+  // ========================================
+
+  test('HLH diagnostic threshold', () => {
+
+    const base = {
+
+      fever: true,
+
+      spleen: true,
+
+      ferritin: 500,
+
+      tg: 3
+
+    };
+
+
+    assert.match(
+
+      hlh(base).detail,
+
+      /Đạt 4\/8/
+
+    );
+
+
+    assert.match(
+
+      hlh({
+
+        ...base,
+
+        scd25: 2400
+
+      }).title,
+
+      /Đạt tiêu chuẩn HLH/
+
+    );
+
+  });
+
+
+  test('HLH cytopenia boundaries', () => {
+
+    const v = {
+
+      hb: 90,
+
+      platelet: 100,
+
+      anc: 0.99
+
+    };
+
+
+    assert.match(
+
+      hlh(v).detail,
+
+      /Giảm ít nhất 2 dòng máu: Không đạt/
+
+    );
+
+
+    assert.match(
+
+      hlh({
+
+        ...v,
+
+        hb: 89.9
+
+      }).detail,
+
+      /Giảm ít nhất 2 dòng máu: Đạt/
+
+    );
+
+  });
+
+
+  test('HLH neonatal hemoglobin', () => {
+
+    assert.match(
+
+      hlh({
+
+        newborn: true,
+
+        hb: 99,
+
+        platelet: 99
+
+      }).detail,
+
+      /Giảm ít nhất 2 dòng máu: Đạt/
+
+    );
+
+
+    assert.doesNotMatch(
+
+      hlh({
+
+        newborn: true,
+
+        hb: 100,
+
+        platelet: 99,
+
+        anc: 1
+
+      }).detail,
+
+      /Giảm ít nhất 2 dòng máu: Đạt/
+
+    );
+
+  });
+
+
+  test('HLH shared lipid criterion', () => {
+
+    assert.match(
+
+      hlh({
+
+        tg: 3,
+
+        fibrinogen: 1.5
+
+      }).detail,
+
+      /Đạt 1\/8/
+
+    );
+
+
+    assert.match(
+
+      hlh({
+
+        gene: true
+
+      }).title,
+
+      /Đạt tiêu chuẩn HLH/
+
+    );
+
+  });
+
+
+  // ========================================
+  // 4. MIS-C - 4 TEST
+  // ========================================
+
+  test('MIS-C CRP boundary', () => {
+
+    assert.match(
+
+      misc({pcr: true}).title,
+
+      /confirmed/
+
+    );
+
+
+    assert.doesNotMatch(
+
+      misc({
+
+        crp: 29.9,
+
+        pcr: true
+
+      }).title,
+
+      /confirmed/
+
+    );
+
+  });
+
+
+  test('MIS-C hematology single category', () => {
+
+    const r = misc({
+
+      cardiac: false,
+
+      gi: false,
+
+      mucocutaneous: false,
+
+      shock: false,
+
+      platelet: 149,
+
+      alc: 0.9,
+
+      pcr: true
+
+    });
+
+
+    assert.match(
+
+      r.detail,
+
+      /1\/5 nhóm cơ quan/
+
+    );
+
+
+    assert.doesNotMatch(
+
+      r.title,
+
+      /confirmed/
+
+    );
+
+  });
+
+
+  test('MIS-C probable', () => {
+
+    assert.match(
+
+      misc({
+
+        pcr: false,
+
+        antibody: false,
+
+        contact: true
+
+      }).title,
+
+      /probable/
+
+    );
+
+  });
+
+
+  test('MIS-C age and death record', () => {
+
+    assert.equal(
+
+      misc({age: 21}).valid,
+
+      false
+
+    );
+
+
+    assert.match(
+
+      misc({
+
+        deathRecord: true,
+
+        alternative: true
+
+      }).title,
+
+      /suspect/
+
+    );
+
+  });
+
+
+  // ========================================
+  // 5. LAO - 2 TEST
+  // ========================================
+
+  test('TB bacteriological confirmation', () => {
+
+    assert.match(
+
+      tb({
+
+        molecular: true
+
+      }).title,
+
+      /xác nhận vi khuẩn học/
+
+    );
+
+  });
+
+
+  test('TB clinical diagnosis with pending tests', () => {
+
+    assert.match(
+
+      tb({
+
+        clinicalDiagnosis: true
+
+      }).title,
+
+      /chẩn đoán lâm sàng/
+
+    );
+
+
+    assert.doesNotMatch(
+
+      tb({
+
+        tst: true
+
+      }).title,
+
+      /xác nhận vi khuẩn học/
+
+    );
+
+  });
+
+
+  // ========================================
+  // 6. TAY CHÂN MIỆNG - 6 TEST
+  // ========================================
+
+  test('HFMD oxygen boundaries', () => {
+
+    assert.match(
+
+      hfmd({
+
+        spo2: 91.9
+
+      }).title,
+
+      /Độ 4/
+
+    );
+
+
+    assert.match(
+
+      hfmd({
+
+        spo2: 92
+
+      }).title,
+
+      /Độ 3/
+
+    );
+
+
+    assert.match(
+
+      hfmd({
+
+        spo2: 93.9
+
+      }).title,
+
+      /Độ 3/
+
+    );
+
+
+    assert.doesNotMatch(
+
+      hfmd({
+
+        spo2: 94
+
+      }).title,
+
+      /Độ 3|Độ 4/
+
+    );
+
+  });
+
+
+  test('HFMD hypertension all ages', () => {
+
+    for (const [ageMonths, sbp] of [
+
+      [11, 100],
+
+      [12, 110],
+
+      [23, 110],
+
+      [24, 115]
+
+    ]) {
+
+      assert.match(
+
+        hfmd({
+
+          ageMonths,
+
+          sbp
+
+        }).title,
+
+        /Độ 3/
+
+      );
+
+
+      assert.doesNotMatch(
+
+        hfmd({
+
+          ageMonths,
+
+          sbp: sbp - 1
+
+        }).title,
+
+        /Độ 3/
+
+      );
+
+    }
+
+  });
+
+
+  test('HFMD shock boundaries', () => {
+
+    assert.match(
+
+      hfmd({
+
+        sbp: 90,
+
+        dbp: 65
+
+      }).title,
+
+      /Độ 4/
+
+    );
+
+
+    assert.doesNotMatch(
+
+      hfmd({
+
+        sbp: 90,
+
+        dbp: 64
+
+      }).title,
+
+      /Độ 4/
+
+    );
+
+
+    assert.match(
+
+      hfmd({
+
+        ageMonths: 11,
+
+        sbp: 69
+
+      }).title,
+
+      /Độ 4/
+
+    );
+
+
+    assert.match(
+
+      hfmd({
+
+        ageMonths: 13,
+
+        sbp: 79
+
+      }).title,
+
+      /Độ 4/
+
+    );
+
+  });
+
+
+  test('HFMD group 1 and 2 logic', () => {
+
+    assert.match(
+
+      hfmd({
+
+        d2b1exam: true
+
+      }).title,
+
+      /Độ 2b - nhóm 1/
+
+    );
+
+
+    assert.match(
+
+      hfmd({
+
+        d2b1exam: true,
+
+        d2b2fever: true
+
+      }).title,
+
+      /Độ 2b - nhóm 2/
+
+    );
+
+
+    assert.doesNotMatch(
+
+      hfmd({
+
+        d2b2fever: true
+
+      }).title,
+
+      /Độ 2b - nhóm 2/
+
+    );
+
+  });
+
+
+  test('HFMD highest grade priority', () => {
+
+    assert.match(
+
+      hfmd({
+
+        d2b1exam: true,
+
+        d3bp: true,
+
+        d4edema: true
+
+      }).title,
+
+      /Độ 4/
+
+    );
+
+
+    assert.match(
+
+      hfmd({
+
+        d2aJerk: true
+
+      }).title,
+
+      /mức tối thiểu/
+
+    );
+
+  });
+
+
+  test('HFMD neurologic and invalid BP', () => {
+
+    assert.match(
+
+      hfmd({
+
+        gcs: 9
+
+      }).title,
+
+      /Độ 2b - nhóm 2/
+
+    );
+
+
+    assert.equal(
+
+      hfmd({
+
+        seizure: true
+
+      }).level,
+
+      'danger'
+
+    );
+
+
+    assert.equal(
+
+      hfmd({
+
+        avpuU: true
+
+      }).level,
+
+      'danger'
+
+    );
+
+
+    assert.equal(
+
+      hfmd({
+
+        sbp: 70,
+
+        dbp: 80
+
+      }).valid,
+
+      false
+
+    );
+
+  });
+
+}
+
+// ==========================================
+// KẾT THÚC TEST v0.7.5.3b
+// ==========================================
+
+// ==========================================
+// TỔNG KẾT
+// ==========================================
+
+console.log('\n==========================');
+
+console.log('CLINICAL TEST SUMMARY');
+
+console.log('PASS:', pass);
+
+console.log('FAIL:', fail);
+
+console.log('==========================');
+
+process.exitCode = fail ? 1 : 0;

@@ -543,14 +543,127 @@
   margin: 0 0 10px 2px;
 }
 
+
+/* ==========================================
+   DIAGNOSIS ENGINE v0.7
+   ========================================== */
+
+.dx-field {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.dx-field:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.dx-label {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  margin-bottom: 8px;
+  color: var(--text);
+}
+
+.dx-note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.dx-segment {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #eef1f5;
+  border-radius: 10px;
+}
+
+.dx-segment label {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  cursor: pointer;
+}
+
+.dx-segment input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.dx-segment span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 3px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dx-segment input:checked + span {
+  background: white;
+  color: var(--text);
+  border-color: var(--border);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+.dx-segment input[value="yes"]:checked + span {
+  background: #e8f0fe;
+  color: #0f62fe;
+  border-color: #0f62fe;
+}
+
+.dx-segment input[value="no"]:checked + span {
+  background: #f9fafb;
+  color: #374151;
+  border-color: #9ca3af;
+}
+
+.dx-segment input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.ref-note a {
+  overflow-wrap: anywhere;
+}
+
 </style>
+
+
 </head>
 <body>
 
 <header>
   <div class="header-row">
     <button id="backBtn" class="back-btn" onclick="goBack()">‹ Danh sách</button>
-    <h1 id="headerTitle" class="header-title">Bảng điểm lâm sàng</h1>
+    <div style="flex:1;min-width:0">
+
+  <h1 id="headerTitle"
+      class="header-title">
+    Bảng điểm lâm sàng
+  </h1>
+
+  <div id="appVersion"
+       style="
+         font-size:11px;
+         color:var(--muted);
+         margin-top:3px;
+         line-height:1.4;
+       ">
+  </div>
+
+</div>
     <div style="width: 60px;"></div>
   </div>
   
@@ -670,6 +783,7 @@
 <script src="config.js"></script>
 <script src="data-bangdiem.js"></script>
 <script src="score-engine.js"></script>
+<script src="diagnosis-engine.js"></script>
 <script src="data-chandoan.js"></script>
 <script src="data-phacdo.js"></script>
 <script src="data-tinhlieu.js"></script>
@@ -677,9 +791,7 @@
 <script>
   let currentProject = 'bangdiem'; // 'bangdiem' | 'chandoan' | 'phacdo'
   let currentItemId = null;
-  let scoreState = {};
-  let diagState = { mandatory: false, criteria: {} };
-
+  
   const PROJECT_TITLES = {
   bangdiem: 'Bảng điểm lâm sàng',
   chandoan: 'Tiêu chuẩn chẩn đoán',
@@ -1166,132 +1278,26 @@ function renderList() {
     window.scrollTo(0, 0);
 
     if (currentProject === 'bangdiem') renderScoreV6(id);
-    if (currentProject === 'chandoan') renderDiagDetail(id);
+    if (currentProject === 'chandoan') renderDiagnosisV7(id);
     if (currentProject === 'phacdo') renderProtocolDetail(id);
     if (currentProject === 'tinhlieu') renderCalcDetail(id);
   }
 
-  // ---- 1. CHI TIẾT BẢNG ĐIỂM ----
-  function renderScoreDetail(id) {
-    const item = DATA_BANG_DIEM.find(x => x.id === id);
-    document.getElementById('headerTitle').innerText = item.title;
-    scoreState = {};
-    item.groups.forEach(g => { scoreState[g.id] = g.options[0].score; });
+ // ==========================================
+// QUAY VỀ DANH SÁCH - v0.7.5.1
+// ==========================================
 
-    const main = document.getElementById('appMain');
-    main.innerHTML = item.groups.map(g => `
-      <div class="card">
-        <h3 class="card-title">${g.name}</h3>
-        ${g.note ? `<div class="card-sub">${g.note}</div>` : ''}
-        <div class="opt-group" data-group="${g.id}">
-          ${g.options.map((opt, idx) => `
-            <button class="opt-btn ${idx === 0 ? 'selected' : ''}" onclick="pickScoreOption('${item.id}', '${g.id}', ${opt.score}, this)">
-              <span>${opt.label}</span>
-              <span class="opt-pt">${opt.score} đ</span>
-            </button>
-          `).join('')}
-        </div>
-      </div>
-    `).join('') + `<div id="scoreResult" class="result-box ok"></div><div class="ref-note">Nguồn: ${item.source}</div>`;
+function goBack() {
 
-    updateScoreResult(item);
-  }
+  currentItemId = null;
 
-  function pickScoreOption(itemId, groupId, val, btn) {
-    btn.parentElement.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
-    scoreState[groupId] = val;
-    const item = DATA_BANG_DIEM.find(x => x.id === itemId);
-    updateScoreResult(item);
-  }
+  closeFilterPanel();
 
-  function updateScoreResult(item) {
-    const total = Object.values(scoreState).reduce((a, b) => a + b, 0);
-    const res = item.evaluate(scoreState, total);
-    const box = document.getElementById('scoreResult');
-    const copyStr = `${item.title}: ${res.title} — ${res.detail}`;
-    box.className = `result-box ${res.level}`;
-    box.innerHTML = `
-      <div class="res-title">${res.title}</div>
-      <div class="res-detail">${res.detail}</div>
-      <div class="action-row">
-        <button class="btn-action" onclick="copyResult('${copyStr.replace(/'/g, "\\'")}', this)">Sao chép kết quả</button>
-        <button class="btn-action" onclick="renderScoreDetail('${item.id}')">Đặt lại</button>
-      </div>
-    `;
-  }
+  renderList();
 
-  // ---- 2. CHI TIẾT TIÊU CHUẨN CHẨN ĐOÁN ----
-  function renderDiagDetail(id) {
-    const item = DATA_CHAN_DOAN.find(x => x.id === id);
-    document.getElementById('headerTitle').innerText = item.title;
-    diagState = { mandatory: false, criteria: {} };
+  window.scrollTo(0, 0);
 
-    const main = document.getElementById('appMain');
-    let html = '';
-    if (item.mandatory) {
-      html += `
-        <div class="card">
-          <h3 class="card-title">Tiêu chuẩn bắt buộc</h3>
-          <label class="check-item" id="mandWrap">
-            <input type="checkbox" onchange="toggleMandatory('${item.id}', this)" />
-            <div>
-              <strong>${item.mandatory.title}</strong>
-              <div class="card-sub" style="margin:2px 0 0 0;">${item.mandatory.note}</div>
-            </div>
-          </label>
-        </div>
-      `;
-    }
-
-    html += `
-      <div class="card">
-        <h3 class="card-title">Các tiêu chuẩn lâm sàng</h3>
-        ${item.criteria.map((c, idx) => `
-          <label class="check-item" id="critWrap_${idx}">
-            <input type="checkbox" onchange="toggleCrit('${item.id}', ${idx}, this)" />
-            <div>
-              <strong>${c.title}</strong>
-              <div class="card-sub" style="margin:2px 0 0 0;">${c.note}</div>
-            </div>
-          </label>
-        `).join('')}
-      </div>
-      <div id="diagResult" class="result-box ok"></div>
-      <div class="ref-note">Nguồn: ${item.source}</div>
-    `;
-    main.innerHTML = html;
-    updateDiagResult(item);
-  }
-
-  function toggleMandatory(itemId, cb) {
-    diagState.mandatory = cb.checked;
-    document.getElementById('mandWrap').classList.toggle('checked', cb.checked);
-    updateDiagResult(DATA_CHAN_DOAN.find(x => x.id === itemId));
-  }
-
-  function toggleCrit(itemId, idx, cb) {
-    diagState.criteria[idx] = cb.checked;
-    document.getElementById(`critWrap_${idx}`).classList.toggle('checked', cb.checked);
-    updateDiagResult(DATA_CHAN_DOAN.find(x => x.id === itemId));
-  }
-
-  function updateDiagResult(item) {
-    const count = Object.values(diagState.criteria).filter(Boolean).length;
-    const res = item.evaluate(diagState.mandatory, count);
-    const box = document.getElementById('diagResult');
-    const copyStr = `${item.title}: ${res.title} — ${res.detail}`;
-    box.className = `result-box ${res.level}`;
-    box.innerHTML = `
-      <div class="res-title">${res.title}</div>
-      <div class="res-detail">${res.detail}</div>
-      <div class="action-row">
-        <button class="btn-action" onclick="copyResult('${copyStr.replace(/'/g, "\\'")}', this)">Sao chép kết quả</button>
-        <button class="btn-action" onclick="renderDiagDetail('${item.id}')">Đặt lại</button>
-      </div>
-    `;
-  }
-
+}
   // ---- 3. CHI TIẾT PHÁC ĐỒ ----
   function renderProtocolDetail(id) {
     const item = DATA_PHAC_DO.find(x => x.id === id);
@@ -1304,16 +1310,7 @@ function renderList() {
       </div>
     `).join('') + `<div class="ref-note">Nguồn: ${item.source}</div>`;
   }
-
-  function copyResult(text, btn) {
-    navigator.clipboard.writeText(text).then(() => {
-      const old = btn.innerText;
-      btn.innerText = 'Đã sao chép ✓';
-      setTimeout(() => btn.innerText = old, 1500);
-    });
-  }
-
-  
+ 
 // ==========================================
 // 4. CÔNG CỤ TÍNH LIỀU
 // ==========================================
@@ -1571,13 +1568,20 @@ function updateCalcResult(item) {
 // KHỞI CHẠY ỨNG DỤNG
 // ==========================================
 
+document.getElementById('appVersion')
+  .textContent =
+    'v' + APP_VERSION +
+    ' · Chưa kiểm định lâm sàng';
+
 renderList();
 
 
   // Đăng ký Service Worker để chạy offline trên iPhone / Android / PC
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch((err) => {
+      navigator.serviceWorker.register('./sw.js', {
+  updateViaCache: 'none'
+}).catch((err) => {
         console.log('SW register failed:', err);
       });
     });
