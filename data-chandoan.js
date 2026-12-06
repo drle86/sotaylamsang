@@ -9206,13 +9206,10 @@ DATA_CHAN_DOAN.push(
       ].filter(x => x !== null);
 
 
-      const enzyme =
-
-        knownRatios.length === 0
-
-          ? null
-
-          : knownRatios.some(n => n >= 3);
+    const enzyme = dxOr(
+  dxCompare(amylaseRatio, n => n >= 3),
+  dxCompare(lipaseRatio, n => n >= 3)
+);
 
 
       const criteria = [
@@ -10525,7 +10522,7 @@ DATA_CHAN_DOAN.push(
 
           v.onsetMonths,
 
-          n => n <= 3
+          n => n < 3
 
         ),
 
@@ -13234,3 +13231,1012 @@ DATA_CHAN_DOAN.push(
 // ==========================================
 // KẾT THÚC v0.7.5.3b
 // ==========================================
+
+// ==========================================
+// v0.7.5.3c - PARDS / PHẢN VỆ / PALF
+// ==========================================
+
+(() => {
+  const get = id => {
+    const item = DATA_CHAN_DOAN.find(x => x.id === id);
+    if (!item) throw new Error('Missing diagnosis: ' + id);
+    return item;
+  };
+
+  // ========================================
+  // 1. PARDS - PALICC-2
+  // ========================================
+
+  const p = get('pards');
+
+  p.sections[0].fields.push(
+    dxYesNo(
+      'specialPopulation',
+      'Có tim bẩm sinh tím hoặc bệnh phổi mạn cần IMV từ trước đợt bệnh'
+    ),
+    dxYesNo(
+      'airwayOnly',
+      'Suy hô hấp chỉ do tắc nghẽn đường thở',
+      'Ví dụ hen cấp hoặc co thắt phế quản đơn thuần.'
+    )
+  );
+
+  const pOld = p.calculate;
+
+  p.calculate = v => {
+
+    // Giữ kết luận chẩn đoán nhưng tạm bỏ phân độ
+    // khi chưa xác nhận nhóm bệnh nền.
+
+    const canGrade = v.specialPopulation === false;
+
+    const r = pOld({
+      ...v,
+      fourHours: canGrade ? v.fourHours : false
+    });
+
+    // Không phân loại Possible PARDS nếu
+    // suy hô hấp chỉ do tắc nghẽn đường thở.
+
+    if (r.title === 'Possible PARDS' &&
+        v.airwayOnly !== false) {
+      return dxResult(
+        'Cần xác nhận điều kiện Possible PARDS',
+        r.detail +
+        '\nCần loại trừ suy hô hấp chỉ do tắc nghẽn đường thở.',
+        'warn'
+      );
+    }
+
+    if (r.title === 'Đạt tiêu chuẩn PARDS' &&
+        !canGrade) {
+
+      return dxResult(
+        'Đạt tiêu chuẩn PARDS - chưa phân tầng mức độ',
+        r.detail.split('\nChưa phân độ:')[0] +
+        (v.specialPopulation === true
+          ? '\nCó bệnh tim phổi nền thuộc nhóm đặc biệt. Không áp dụng phân tầng OI/OSI thông thường.'
+          : '\nChưa xác nhận nhóm bệnh tim phổi nền.'),
+        'warn'
+      );
+    }
+
+    return r;
+  };
+
+  p.note +=
+    ' Không áp dụng phân tầng OI/OSI thông thường cho tim bẩm sinh tím hoặc bệnh phổi mạn cần IMV từ trước.';
+
+  // ========================================
+  // 2. PHẢN VỆ - WAO / BỘ Y TẾ
+  // ========================================
+
+  const a = get('anaphylaxis');
+
+  a.subtitle =
+    'WAO 2020 và phân độ theo TT 51/2017/TT-BYT';
+
+  a.note =
+    'Không chờ đủ tiêu chuẩn để xử trí phản vệ nghi ngờ. WAO và phân độ Bộ Y tế là hai hệ thống đánh giá riêng. Mức độ có thể tiến triển rất nhanh.';
+
+  a.sections.push(
+    dxSection('3. Phân độ theo Bộ Y tế', [
+      dxSelect(
+        'mohGrade',
+        'Mức độ phản vệ đã được bác sĩ đánh giá',
+        [
+          ['Chưa xác định', 0],
+          ['Độ I: chỉ da, dưới da hoặc niêm mạc', 1],
+          ['Độ II: từ hai biểu hiện ở nhiều cơ quan', 2],
+          ['Độ III: biểu hiện nguy kịch', 3],
+          ['Độ IV: ngừng hô hấp hoặc tuần hoàn', 4]
+        ],
+        'Đối chiếu đầy đủ Phụ lục II của TT 51/2017/TT-BYT.'
+      ),
+      dxYesNo(
+        'arrest',
+        'Có ngừng hô hấp hoặc ngừng tuần hoàn'
+      ),
+      dxYesNo(
+        'critical',
+        'Có dấu hiệu nguy kịch về đường thở, hô hấp, tuần hoàn hoặc thần kinh',
+        'Ví dụ phù thanh quản, tím tái, sốc, hôn mê hoặc co giật.'
+      )
+    ])
+  );
+
+  const aOld = a.calculate;
+
+  a.calculate = v => {
+    const r = aOld(v);
+
+    let grade = v.mohGrade ?? 0;
+    const extras = [];
+
+    if (v.arrest === true) {
+      grade = 4;
+      extras.push(
+        'Có ngừng hô hấp hoặc tuần hoàn: cần hồi sức ngay.'
+      );
+    }
+
+    if (v.critical === true && grade < 3) {
+      extras.push(
+        'Có dấu hiệu nguy kịch: cần đánh giá lại phân độ III–IV.'
+      );
+    }
+
+    const danger =
+      grade >= 3 ||
+      v.arrest === true ||
+      v.critical === true ||
+      v.hypotension === true ||
+      v.circulation === true ||
+      v.larynx === true ||
+      v.bronchospasm === true ||
+      v.resp === true;
+
+    const roman = ['', 'I', 'II', 'III', 'IV'];
+
+    return {
+      ...r,
+      title: danger
+        ? 'Cảnh báo nguy hiểm - đánh giá cấp cứu'
+        : r.title,
+
+      detail: [
+        r.title,
+        r.detail,
+        grade > 0
+          ? 'Phân độ Bộ Y tế: độ ' + roman[grade] + '.'
+          : 'Chưa xác định phân độ Bộ Y tế.',
+        ...extras,
+        'Không trì hoãn xử trí phản vệ nghi ngờ để hoàn thành phiếu.'
+      ].filter(Boolean).join('\n\n'),
+
+      level: danger
+        ? 'danger'
+        : grade === 2
+          ? 'warn'
+          : r.level
+    };
+  };
+
+  a.references.push(
+    dxRef(
+      'Bộ Y tế. Thông tư 51/2017/TT-BYT. Phụ lục II: Hướng dẫn chẩn đoán mức độ phản vệ.',
+      'https://vbpl.moj.gov.vn/boyte/Pages/vbpq-toanvan.aspx?ItemID=128248'
+    )
+  );
+
+  // ========================================
+  // 3. SUY GAN CẤP NHI KHOA - PALF
+  // ========================================
+
+  const l = get('palf');
+
+  const lOld = l.calculate;
+
+  l.calculate = v => {
+    const r = lOld(v);
+
+    const highINR =
+      v.inr != null && v.inr >= 2;
+
+    const borderlineINR =
+      v.inr != null &&
+      v.inr >= 1.5 &&
+      v.encephalopathy !== false;
+
+    const suspected =
+      v.acute !== false &&
+      v.liverInjury !== false &&
+      v.chronic !== true &&
+      (highINR || borderlineINR);
+
+    // Giữ kết luận nếu đã đủ tiêu chuẩn.
+
+    if (r.title ===
+        'Đạt tiêu chuẩn suy gan cấp nhi khoa') {
+      return r;
+    }
+
+    // Không để dữ liệu vitamin K hoặc bệnh não
+    // gan chưa rõ làm mất cảnh báo cấp cứu.
+
+    if (suspected) {
+      return dxResult(
+        'Cảnh báo nghi suy gan cấp nhi khoa',
+        r.detail +
+        '\nCần đánh giá khẩn nguyên nhân rối loạn đông máu, đáp ứng vitamin K và bệnh não gan.' +
+        '\nKhông trì hoãn hội chẩn chuyên khoa gan mật và hồi sức.',
+        'danger'
+      );
+    }
+
+    // Bệnh gan mạn không thuộc PALF cổ điển,
+    // nhưng vẫn có thể là tình trạng nguy hiểm.
+
+    if (highINR && v.chronic === true) {
+      return dxResult(
+        'Rối loạn đông máu nặng trên bệnh gan mạn',
+        'Ngoài định nghĩa PALF cổ điển. Cần đánh giá chuyên khoa khẩn trương.',
+        'danger'
+      );
+    }
+
+    return r;
+  };
+
+  l.note +=
+    ' INR đạt ngưỡng cần được cảnh báo ngay cả khi chưa hoàn tất đánh giá đáp ứng vitamin K.';
+
+  l.references.push(
+    dxRef(
+      'ISPGHAN. Diagnosis and management of pediatric acute liver failure. Consensus recommendations, 2024.',
+      'https://doi.org/10.1007/s12072-024-10720-3'
+    )
+  );
+
+})();
+
+// KẾT THÚC BẢN VÁ v0.7.5.3c
+
+// ==========================================
+// v0.7.5.3d - DKA / HHS / AKI
+// ==========================================
+
+(() => {
+  const get = id => {
+    const item = DATA_CHAN_DOAN.find(x => x.id === id);
+    if (!item) throw new Error('Missing diagnosis: ' + id);
+    return item;
+  };
+
+  const cmp = dxCompare;
+  const fmt = dx72Format;
+  const status = dx72Status;
+
+  // ========================================
+  // 1-2. DKA VÀ HHS - ISPAD 2022
+  // ========================================
+
+  function metabolic(v) {
+    const ph = v.gasType === 'venous' ? v.ph : null;
+
+    const glucose = cmp(v.glucose, n => n > 11);
+    const highGlucose = cmp(v.glucose, n => n > 33.3);
+
+    const acid = dxOr(
+      cmp(ph, n => n < 7.3),
+      cmp(v.hco3, n => n < 18)
+    );
+
+    const bloodKetone = cmp(v.ketone, n => n >= 3);
+    const urineKetone = cmp(v.urineKetone, n => n >= 2);
+
+    const ketosis = v.ketone != null
+      ? bloodKetone
+      : urineKetone;
+
+    const discordant =
+      bloodKetone !== null &&
+      urineKetone !== null &&
+      bloodKetone !== urineKetone;
+
+    const osm = v.sodium != null && v.glucose != null
+      ? 2 * v.sodium + v.glucose
+      : null;
+
+    const highOsm = cmp(osm, n => n > 320);
+    const dka = dxAnd(glucose, acid, ketosis);
+    const mixed = dxAnd(dka, highGlucose, highOsm);
+
+    const hhsPH = v.gasType === 'venous'
+      ? cmp(v.ph, n => n > 7.25)
+      : v.gasType === 'arterial'
+        ? cmp(v.ph, n => n > 7.30)
+        : null;
+
+    const mildKetosis = dxAnd(
+      v.mildKetosisConfirmed,
+      v.ketone != null
+        ? cmp(v.ketone, n => n < 3)
+        : nullIfAbsent(v.urineKetone),
+      v.urineKetone != null
+        ? cmp(v.urineKetone, n => n <= 1)
+        : true
+    );
+
+    const hhs = dxAnd(
+      highGlucose,
+      highOsm,
+      hhsPH,
+      cmp(v.hco3, n => n > 15),
+      mildKetosis
+    );
+
+    // Phân độ toan theo mức nặng nhất
+    const severity =
+      (ph != null && ph < 7.1) ||
+      (v.hco3 != null && v.hco3 < 5)
+        ? 3
+        : (ph != null && ph < 7.2) ||
+          (v.hco3 != null && v.hco3 < 10)
+          ? 2
+          : acid === true ? 1 : 0;
+
+    const severityText = [
+      'Chưa xác định',
+      'Nhẹ',
+      'Trung bình',
+      'Nặng'
+    ][severity];
+
+    const incompleteSeverity =
+      severity < 3 &&
+      (ph == null || v.hco3 == null);
+
+    const summary = [
+      'Glucose >11 mmol/L: ' + status(glucose),
+      'Toan chuyển hóa theo ISPAD: ' + status(acid),
+      'Tăng ceton đạt ngưỡng DKA: ' + status(ketosis),
+      'Áp lực thẩm thấu hiệu dụng: ' +
+        fmt(osm) + ' mOsm/kg.',
+      'Tiêu chuẩn sinh hóa DKA: ' + status(dka),
+      'Tiêu chuẩn sinh hóa HHS: ' + status(hhs),
+      discordant
+        ? 'CẢNH BÁO: Ceton máu và niệu không tương đồng. Kiểm tra thời điểm lấy mẫu và phương pháp xét nghiệm.'
+        : ''
+    ].filter(Boolean).join('\n');
+
+    const acidText =
+      '\nMức độ toan: ' + severityText +
+      (incompleteSeverity
+        ? ' (mức tối thiểu đã ghi nhận).'
+        : '.');
+
+    // Ưu tiên thể hỗn hợp
+    if (mixed === true) {
+      return dxResult(
+        'Đạt tiêu chuẩn thể hỗn hợp DKA/HHS',
+        summary + acidText +
+        '\nCần đánh giá cấp cứu theo bệnh cảnh hỗn hợp.',
+        'danger'
+      );
+    }
+
+    if (dka === true) {
+      return dxResult(
+        'Đạt tiêu chuẩn DKA',
+        summary + acidText +
+        (mixed === null
+          ? '\nChưa loại trừ thể hỗn hợp DKA/HHS.'
+          : ''),
+        'danger'
+      );
+    }
+
+    // Không khẳng định HHS đơn thuần khi
+    // còn nghi ngờ DKA hoặc ceton bất đồng
+    if (hhs === true && dka === false && !discordant) {
+      return dxResult(
+        'Đạt tiêu chuẩn sinh hóa HHS',
+        summary +
+        '\nCần đánh giá cấp cứu.',
+        'danger'
+      );
+    }
+
+    // DKA không tăng glucose rõ hoặc
+    // kết quả ceton chưa tương đồng
+    if (acid === true &&
+        dxOr(bloodKetone, urineKetone) === true) {
+      return dxResult(
+        'Cảnh báo nhiễm toan ceton',
+        summary + acidText +
+        '\nCần đánh giá DKA không tăng glucose rõ, DKA đã điều trị một phần hoặc căn nguyên khác.',
+        'danger'
+      );
+    }
+
+    if (highGlucose === true && highOsm === true) {
+      return dxResult(
+        'Tăng glucose và tăng áp lực thẩm thấu nặng',
+        summary +
+        '\nCần phân biệt HHS và thể hỗn hợp DKA/HHS.',
+        'danger'
+      );
+    }
+
+    if (severity === 3) {
+      return dxResult(
+        'Cảnh báo toan nặng',
+        summary +
+        '\nChưa xác định đầy đủ căn nguyên.',
+        'danger'
+      );
+    }
+
+    return dxResult(
+      dka === null || hhs === null || discordant
+        ? 'Chưa đủ dữ liệu phân loại DKA/HHS'
+        : 'Chưa đạt nhóm tiêu chuẩn đã đánh giá',
+      summary +
+      '\nKhông loại trừ bệnh khi dữ liệu còn thiếu.',
+      'warn'
+    );
+  }
+
+  function nullIfAbsent(n) {
+    return n == null ? null : n <= 1;
+  }
+
+  // Dùng chung thuật toán cho hai bệnh
+  for (const id of ['dka', 'hhs']) {
+    const item = get(id);
+
+    item.sections[0].fields.push(
+      dxYesNo(
+        'mildKetosisConfirmed',
+        'Đã xác nhận ceton không tăng hoặc chỉ tăng nhẹ theo tiêu chuẩn HHS',
+        'Không mặc định mọi BOHB dưới 3 mmol/L đều là tăng nhẹ.'
+      )
+    );
+
+    item.calculate = metabolic;
+
+    item.note +=
+      ' DKA và HHS dùng chung thuật toán. Ưu tiên BOHB máu; kết quả không tương đồng không được dùng để loại trừ cấp cứu chuyển hóa.';
+  }
+
+  // ========================================
+  // 3. AKI - KDIGO 2012
+  // ========================================
+
+  const aki = get('aki');
+  const akiOld = aki.calculate;
+
+  aki.sections.push(
+    dxSection('Xác nhận dữ liệu theo dõi', [
+      dxYesNo(
+        'urineReliable',
+        'Lượng nước tiểu được ghi nhận đầy đủ trong khoảng theo dõi liên tục đã nhập'
+      ),
+      dxYesNo(
+        'anuria12',
+        'Đã xác nhận vô niệu liên tục ít nhất 12 giờ'
+      )
+    ])
+  );
+
+  aki.calculate = original => {
+    const v = { ...original };
+
+    // Giữ nguyên giới hạn không áp dụng
+    // KDIGO thông thường cho sơ sinh
+    if (v.neonatal !== false) {
+      return akiOld(v);
+    }
+
+    // Không phân độ từ số liệu nước tiểu
+    // không đầy đủ hoặc không đáng tin cậy
+    if (v.urineReliable !== true) {
+      v.urine = null;
+    }
+
+    const r = akiOld(v);
+
+    if (v.anuria12 === true) {
+      return dxResult(
+        'AKI giai đoạn 3',
+        r.detail +
+        '\nĐạt tiêu chí vô niệu liên tục ≥12 giờ.',
+        'danger'
+      );
+    }
+
+    return {
+      ...r,
+      detail: [
+        r.detail,
+        original.urineReliable !== true
+          ? 'Chưa xác nhận độ tin cậy của lượng nước tiểu; chưa sử dụng thông số này để phân giai đoạn.'
+          : '',
+        'Cần đánh giá riêng các cửa sổ 6, 12 và 24 giờ. Giá trị trung bình trong khoảng dài có thể che lấp thiểu niệu ở khoảng ngắn hơn.'
+      ].filter(Boolean).join('\n')
+    };
+  };
+
+  aki.note +=
+    ' Chỉ sử dụng lượng nước tiểu khi xác nhận khoảng theo dõi liên tục và đầy đủ. Luôn đánh giá giai đoạn cao nhất từ các dữ liệu hợp lệ.';
+
+})();
+
+// KẾT THÚC v0.7.5.3d
+
+// ==========================================
+// v0.7.5.3e - BỆNH LÝ SƠ SINH
+// ==========================================
+
+(() => {
+  const get = id => {
+    const item = DATA_CHAN_DOAN.find(x => x.id === id);
+    if (!item) throw new Error('Missing diagnosis: ' + id);
+    return item;
+  };
+
+  const append = (r, detail) => ({
+    ...r,
+    detail: [r.detail, detail].filter(Boolean).join('\n\n')
+  });
+
+  // ========================================
+  // 1. NHIỄM KHUẨN SƠ SINH - NICE
+  // ========================================
+
+  const s = get('neonatal-sepsis');
+  const sOld = s.calculate;
+
+  s.calculate = v => {
+    const r = sOld(v);
+
+    const redFlags = [
+      ['Ngừng thở', v.apnea],
+      ['Co giật', v.seizure],
+      ['Cần hồi sức tim phổi', v.cpr],
+      ['Cần thở máy', v.ventilation],
+      ['Sốc', v.shock]
+    ];
+
+    const positive = redFlags
+      .filter(x => x[1] === true)
+      .map(x => x[0]);
+
+    // Không phụ thuộc thời điểm khởi phát
+    if (positive.length > 0) {
+      return dxResult(
+        'Có dấu hiệu nguy hiểm - đánh giá cấp cứu',
+        [
+          r.title,
+          r.detail,
+          'Dấu hiệu nguy hiểm: ' + positive.join(', '),
+          'Cần đánh giá và ổn định bệnh nhân ngay.',
+          'Không chờ CRP hoặc kết quả cấy máu để xử trí trẻ không ổn định.'
+        ].filter(Boolean).join('\n'),
+        'danger'
+      );
+    }
+
+    return r;
+  };
+
+  s.note +=
+    ' Cảnh báo nguy hiểm được ưu tiên ở cả nhiễm khuẩn khởi phát sớm, muộn và khi chưa rõ thời điểm.';
+
+  // ========================================
+  // 2. HIE - AAP 2026
+  // ========================================
+
+  const h = get('neonatal-hie');
+  const hOld = h.calculate;
+
+  h.calculate = v => {
+    const r = hOld(v);
+
+    const domains = [
+      v.consciousness,
+      v.activity,
+      v.posture,
+      v.tone,
+      v.reflex,
+      v.autonomic
+    ];
+
+    const significant = dxOr(
+      v.seizure,
+      dxAtLeast(
+        domains.map(n => dxCompare(n, x => x >= 2)),
+        3
+      )
+    );
+
+    const urgent =
+      v.seizure === true ||
+      domains.some(n => n === 3) ||
+      (v.examValid === true && significant === true);
+
+    const age35 =
+      v.gestation != null &&
+      v.gestation >= 35 &&
+      v.gestation < 36;
+
+    const late =
+      v.hours != null &&
+      v.hours > 6 &&
+      v.hours <= 24;
+
+    // Tuổi thai dưới 35 tuần
+    if (v.gestation != null && v.gestation < 35) {
+      return dxResult(
+        'Không thuộc nhóm hạ thân nhiệt khuyến nghị',
+        r.detail +
+        '\nAAP 2026 không khuyến nghị hạ thân nhiệt ở tuổi thai dưới 35 tuần.' +
+        '\nVẫn cần đánh giá và điều trị bệnh não sơ sinh.',
+        urgent ? 'danger' : 'warn'
+      );
+    }
+
+    // Ngoài cửa sổ được xem xét
+    if (v.hours != null && v.hours > 24) {
+      return dxResult(
+        'Ngoài cửa sổ xem xét hạ thân nhiệt 24 giờ',
+        r.detail +
+        '\nCần đánh giá chuyên khoa và điều trị hỗ trợ phù hợp.',
+        urgent ? 'danger' : 'warn'
+      );
+    }
+
+    // Nhóm cần hội chẩn cá thể hóa
+    if (age35 || late) {
+      return dxResult(
+        urgent
+          ? 'Bệnh não sơ sinh - cần hội chẩn khẩn'
+          : 'Ngoài nhóm hạ thân nhiệt thường quy',
+        [
+          r.detail,
+          age35 ? 'Tuổi thai 35 đến dưới 36 tuần.' : '',
+          late ? 'Tuổi sau sinh trên 6 đến 24 giờ.' : '',
+          'Chỉ cân nhắc cá thể hóa khi bệnh cảnh HIE trung bình/nặng phù hợp.',
+          'Cần xác nhận căn nguyên, điều kiện loại trừ và khả năng điều trị.',
+          'Không tự động chỉ định hạ thân nhiệt.'
+        ].filter(Boolean).join('\n'),
+        urgent ? 'danger' : 'warn'
+      );
+    }
+
+    // Không để chống chỉ định hạ thân nhiệt
+    // che mất cảnh báo thần kinh nguy hiểm
+    if (urgent) {
+      return {
+        ...append(
+          r,
+          'Có dấu hiệu thần kinh đáng lo ngại; cần đánh giá chuyên khoa khẩn trương.'
+        ),
+        level: 'danger'
+      };
+    }
+
+    return r;
+  };
+
+  h.note +=
+    ' Các trường hợp 35 đến dưới 36 tuần hoặc trên 6 đến 24 giờ cần hội chẩn cá thể hóa, không phải chỉ định tự động.';
+
+  // ========================================
+  // 3. NEC - MODIFIED BELL
+  // ========================================
+
+  const n = get('nec');
+  const nOld = n.calculate;
+
+  n.calculate = v => {
+    const r = nOld(v);
+
+    const flags = [
+      ['Hơi tự do trong ổ bụng', v.freeAir],
+      ['Tụt huyết áp hoặc sốc', v.hypotension],
+      ['Viêm phúc mạc', v.peritonitis],
+      ['Ngừng thở nặng', v.severeApnea],
+      ['Toan chuyển hóa kết hợp toan hô hấp',
+        v.mixedAcidosis]
+    ];
+
+    const positive = flags
+      .filter(x => x[1] === true)
+      .map(x => x[0]);
+
+    if (positive.length > 0) {
+      return {
+        ...r,
+        title: 'Cảnh báo bệnh nặng - ' + r.title,
+        detail: [
+          r.detail,
+          'Dấu hiệu nguy hiểm: ' + positive.join(', '),
+          'Cần đánh giá hồi sức và hội chẩn ngoại khoa khẩn khi phù hợp.',
+          'Không sử dụng giai đoạn Bell thấp để loại trừ bệnh lý ruột nặng.'
+        ].filter(Boolean).join('\n'),
+        level: 'danger'
+      };
+    }
+
+    return r;
+  };
+
+  n.note +=
+    ' Cảnh báo dấu hiệu nguy hiểm độc lập với phân giai đoạn Modified Bell.';
+
+  // ========================================
+  // 4. CMV BẨM SINH
+  // ========================================
+
+  const c = get('congenital-cmv');
+  const cOld = c.calculate;
+
+  c.sections[0].fields.push(
+    dxYesNo(
+      'salivaTimingValid',
+      'Mẫu nước bọt được lấy trên 1 giờ sau bú mẹ',
+      'Giúp hạn chế khả năng dương tính do nhiễm CMV từ sữa mẹ.'
+    )
+  );
+
+  c.calculate = v => {
+    const r = cOld(v);
+
+    const earlySaliva =
+      v.salivaPCR === 'positive' &&
+      v.salivaAge != null &&
+      v.salivaAge <= 21;
+
+    const earlyUrineNegative =
+      v.urinePCR === 'negative' &&
+      v.urineAge != null &&
+      v.urineAge <= 21;
+
+    const earlyUrinePositive =
+      v.urinePCR === 'positive' &&
+      v.urineAge != null &&
+      v.urineAge <= 21;
+
+    const confirmed =
+      earlyUrinePositive ||
+      v.prenatal === true ||
+      v.dbs === true;
+
+    // Xét nghiệm nước bọt và nước tiểu bất đồng
+    if (earlySaliva && earlyUrineNegative) {
+      return dxResult(
+        confirmed
+          ? r.title
+          : 'Kết quả CMV nước bọt và nước tiểu chưa tương đồng',
+        r.detail +
+        '\nCần kiểm tra chất lượng và thời điểm lấy mẫu.' +
+        '\nCân nhắc xác nhận lại bằng PCR nước tiểu trong cửa sổ chẩn đoán nếu còn phù hợp.' +
+        '\nKhông xác định cCMV chỉ từ PCR nước bọt dương tính.',
+        r.level === 'danger' ? 'danger' : 'warn'
+      );
+    }
+
+    if (earlySaliva && v.salivaTimingValid !== true) {
+      return append(
+        r,
+        'Chưa xác nhận mẫu nước bọt được lấy trên 1 giờ sau bú mẹ. Cần lưu ý khả năng nhiễm CMV từ sữa mẹ và xác nhận bằng nước tiểu.'
+      );
+    }
+
+    if (v.urinePCR === 'positive' &&
+        v.urineAge > 21 &&
+        !confirmed) {
+      return append(
+        r,
+        'PCR nước tiểu dương tính sau 21 ngày không đủ để phân biệt nhiễm bẩm sinh và sau sinh.'
+      );
+    }
+
+    return r;
+  };
+
+  c.note +=
+    ' Ghi nhận thời điểm lấy bệnh phẩm, không phải ngày trả kết quả.';
+
+})();
+
+// KẾT THÚC v0.7.5.3e
+
+// ==========================================
+// v0.7.5.3f - HOÀN THIỆN CHẨN ĐOÁN
+// ==========================================
+
+(() => {
+  const get = id => {
+    const item = DATA_CHAN_DOAN.find(x => x.id === id);
+    if (!item) throw new Error('Missing diagnosis: ' + id);
+    return item;
+  };
+
+  const alert = (r, title, message) => ({
+    ...r,
+    title,
+    detail: [
+      r.title,
+      r.detail,
+      message
+    ].filter(Boolean).join('\n\n'),
+    level: 'danger'
+  });
+
+  // ========================================
+  // 1. THẤP TIM CẤP - JONES 2015
+  // ========================================
+
+  const arf = get('acute-rheumatic-fever');
+  const arfOld = arf.calculate;
+
+  arf.sections.push(
+    dxSection('Đánh giá biến chứng tim mạch', [
+      dxYesNo(
+        'heartFailure',
+        'Có biểu hiện suy tim cấp'
+      ),
+      dxYesNo(
+        'hemodynamicInstability',
+        'Có rối loạn huyết động hoặc sốc'
+      ),
+      dxYesNo(
+        'echoDone',
+        'Đã đánh giá siêu âm tim Doppler'
+      )
+    ])
+  );
+
+  arf.calculate = v => {
+    const r = arfOld(v);
+
+    if (v.echoDone !== true) {
+      r.detail +=
+        '\nCần siêu âm tim Doppler khi nghi ngờ thấp tim cấp, kể cả khi không có tiếng thổi.';
+    }
+
+    if (v.heartFailure === true ||
+        v.hemodynamicInstability === true) {
+      return alert(
+        r,
+        'Cảnh báo biến chứng tim mạch nặng',
+        'Cần đánh giá hồi sức và tim mạch khẩn, bất kể đã đủ tổ hợp Jones hay chưa.'
+      );
+    }
+
+    return r;
+  };
+
+  arf.note +=
+    ' Cảnh báo biến chứng tim mạch độc lập với tổ hợp Jones.';
+
+  // ========================================
+  // 2. VIÊM TỤY CẤP - INSPPIRE / NASPGHAN
+  // ========================================
+
+  const ap = get('acute-pancreatitis');
+  const apOld = ap.calculate;
+
+  ap.calculate = v => {
+    const r = apOld(v);
+
+    if (v.organFailure === true) {
+      const persistent =
+        v.failureHours != null &&
+        v.failureHours > 48;
+
+      return alert(
+        r,
+        'Cảnh báo suy cơ quan',
+        persistent
+          ? 'Suy cơ quan kéo dài trên 48 giờ. Nếu xác định viêm tụy cấp và suy cơ quan liên quan, phù hợp nhóm viêm tụy cấp nặng.'
+          : 'Có suy cơ quan. Cần đánh giá hồi sức và theo dõi thời gian kéo dài trước khi xác lập phân độ.'
+      );
+    }
+
+    return r;
+  };
+
+  ap.note +=
+    ' Chưa đủ tiêu chuẩn chẩn đoán viêm tụy không phải lý do trì hoãn đánh giá suy cơ quan.';
+
+  ap.references.push(
+    dxRef(
+      'NASPGHAN. Classification of Acute Pancreatitis in the Pediatric Population. 2017.',
+      'https://pubmed.ncbi.nlm.nih.gov/28333771/'
+    )
+  );
+
+  // ========================================
+  // 3. HEN PHẾ QUẢN - GINA 2026
+  // ========================================
+
+  const asthma = get('asthma');
+  const asthmaOld = asthma.calculate;
+
+  asthma.sections.push(
+    dxSection('Dấu hiệu cấp cứu hô hấp', [
+      dxYesNo(
+        'silentChest',
+        'Phổi im lặng do thông khí rất kém'
+      ),
+      dxYesNo(
+        'alteredConsciousness',
+        'Lơ mơ, lú lẫn hoặc giảm ý thức'
+      ),
+      dxYesNo(
+        'respiratoryFailure',
+        'Có dấu hiệu suy hô hấp nặng hoặc kiệt sức'
+      )
+    ])
+  );
+
+  asthma.calculate = v => {
+    const r = asthmaOld(v);
+
+    if (v.silentChest === true ||
+        v.alteredConsciousness === true ||
+        v.respiratoryFailure === true) {
+      return alert(
+        r,
+        'Cảnh báo cấp cứu hô hấp',
+        'Có dấu hiệu hô hấp nguy hiểm. Cần đánh giá và xử trí ngay, không chờ xác nhận chẩn đoán hen hoặc thực hiện hô hấp ký.'
+      );
+    }
+
+    if (v.spirometryValid !== true &&
+        ['child', 'adolescent'].includes(v.ageGroup)) {
+      r.detail +=
+        '\nChưa xác nhận chất lượng hô hấp ký; không sử dụng nghiệm pháp này để xác định hoặc loại trừ hen.';
+    }
+
+    return r;
+  };
+
+  asthma.note +=
+    ' Đánh giá kiểm soát triệu chứng không thay thế phân độ cơn hen cấp.';
+
+  // ========================================
+  // 4. VIÊM NÃO TỰ MIỄN - CELLUCCI 2020
+  // ========================================
+
+  const ae = get('autoimmune-encephalitis');
+  const aeOld = ae.calculate;
+
+  ae.sections.push(
+    dxSection('Dấu hiệu thần kinh nguy hiểm', [
+      dxYesNo(
+        'statusEpilepticus',
+        'Có trạng thái động kinh'
+      ),
+      dxYesNo(
+        'severeDysautonomia',
+        'Có rối loạn thần kinh tự chủ nặng'
+      ),
+      dxYesNo(
+        'severeConsciousness',
+        'Giảm ý thức nặng hoặc hôn mê'
+      ),
+      dxYesNo(
+        'centralHypoventilation',
+        'Giảm thông khí trung ương hoặc suy hô hấp'
+      )
+    ])
+  );
+
+  ae.calculate = v => {
+    const r = aeOld(v);
+
+    if (v.statusEpilepticus === true ||
+        v.severeDysautonomia === true ||
+        v.severeConsciousness === true ||
+        v.centralHypoventilation === true) {
+      return alert(
+        r,
+        'Cảnh báo bệnh não nặng',
+        'Cần đánh giá thần kinh và hồi sức khẩn. Không chờ kết quả kháng thể để xử trí biến chứng cấp cứu.'
+      );
+    }
+
+    return r;
+  };
+
+  ae.note +=
+    ' Cửa sổ khởi phát theo Cellucci là dưới 3 tháng. Cảnh báo cấp cứu độc lập với kết quả phân loại miễn dịch.';
+
+})();
+
+// KẾT THÚC v0.7.5.3f

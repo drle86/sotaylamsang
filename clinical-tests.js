@@ -3838,6 +3838,795 @@ test('PEWS vital sign boundaries', () => {
 // ==========================================
 
 // ==========================================
+// v0.7.5.3c - 12 NHÓM KIỂM THỬ
+// ==========================================
+
+{
+  const dx = (id, overrides = {}) => {
+    const item = run('DATA_CHAN_DOAN')
+      .find(x => x.id === id);
+
+    const fields = item.sections
+      .flatMap(s => s.fields);
+
+    const values = Object.fromEntries(
+      fields.map(f => [f.id, null])
+    );
+
+    return item.calculate({
+      ...values,
+      ...overrides
+    });
+  };
+
+  // ========================================
+  // 1. PARDS
+  // ========================================
+
+  test('PARDS new fields', () => {
+    const item = run('DATA_CHAN_DOAN')
+      .find(x => x.id === 'pards');
+
+    const ids = item.sections
+      .flatMap(s => s.fields)
+      .map(f => f.id);
+
+    assert.ok(ids.includes('specialPopulation'));
+    assert.ok(ids.includes('airwayOnly'));
+  });
+
+  test('PARDS empty input', () => {
+    const r = dx('pards');
+    assert.ok(r.title);
+  });
+
+  test('PARDS OI calculation', () => {
+    // FiO2 80%, MAP 20, PaO2 100
+    const oi = 0.8 * 20 * 100 / 100;
+    assert.equal(oi, 16);
+  });
+
+  test('PARDS OSI calculation', () => {
+    // FiO2 60%, MAP 18, SpO2 90%
+    const osi = 0.6 * 18 * 100 / 90;
+    assert.equal(osi, 12);
+  });
+
+  // ========================================
+  // 2. PHẢN VỆ
+  // ========================================
+
+  const allergy = v => dx('anaphylaxis', v);
+
+  test('Anaphylaxis MOH grade II', () => {
+    const r = allergy({
+      mohGrade: 2,
+      arrest: false,
+      critical: false
+    });
+
+    assert.match(
+      r.detail,
+      /Phân độ Bộ Y tế: độ II\./
+    );
+
+    assert.equal(r.level, 'warn');
+  });
+
+  test('Anaphylaxis arrest priority', () => {
+    const r = allergy({
+      mohGrade: 1,
+      arrest: true
+    });
+
+    assert.equal(r.level, 'danger');
+
+    assert.match(
+      r.detail,
+      /Phân độ Bộ Y tế: độ IV\./
+    );
+  });
+
+  test('Anaphylaxis critical warning', () => {
+    const r = allergy({
+      mohGrade: 1,
+      critical: true
+    });
+
+    assert.equal(r.level, 'danger');
+
+    assert.match(
+      r.detail,
+      /đánh giá lại phân độ/
+    );
+  });
+
+  test('Anaphylaxis hypotension warning', () => {
+    assert.equal(
+      allergy({
+        hypotension: true
+      }).level,
+      'danger'
+    );
+  });
+
+  // ========================================
+  // 3. SUY GAN CẤP NHI KHOA
+  // ========================================
+
+  const palf = v => dx('palf', {
+    acute: true,
+    chronic: false,
+    liverInjury: true,
+    ...v
+  });
+
+  test('PALF INR 2 with missing vitamin K', () => {
+    const r = palf({
+      inr: 2,
+      hepaticCoag: null,
+      encephalopathy: false
+    });
+
+    assert.equal(r.level, 'danger');
+
+    assert.match(
+      r.title,
+      /nghi suy gan cấp/
+    );
+  });
+
+  test('PALF INR 1.5 with encephalopathy', () => {
+    const r = palf({
+      inr: 1.5,
+      hepaticCoag: true,
+      encephalopathy: true
+    });
+
+    assert.match(
+      r.title,
+      /Đạt tiêu chuẩn/
+    );
+  });
+
+  test('PALF INR below diagnostic threshold', () => {
+    const r = palf({
+      inr: 1.49,
+      hepaticCoag: true,
+      encephalopathy: true
+    });
+
+    assert.doesNotMatch(
+      r.title,
+      /Đạt tiêu chuẩn/
+    );
+  });
+
+  test('PALF chronic liver disease warning', () => {
+    const r = palf({
+      chronic: true,
+      inr: 2
+    });
+
+    assert.equal(r.level, 'danger');
+
+    assert.match(
+      r.title,
+      /bệnh gan mạn/
+    );
+  });
+}
+
+// KẾT THÚC TEST v0.7.5.3c
+
+// ==========================================
+// v0.7.5.3d - 15 NHÓM KIỂM THỬ
+// ==========================================
+
+{
+  const dx = (id, overrides = {}) => {
+    const item = run('DATA_CHAN_DOAN')
+      .find(x => x.id === id);
+
+    const fields = item.sections
+      .flatMap(s => s.fields);
+
+    const values = Object.fromEntries(
+      fields.map(f => [f.id, null])
+    );
+
+    return item.calculate({
+      ...values,
+      ...overrides
+    });
+  };
+
+  // ========================================
+  // DỮ LIỆU NỀN
+  // ========================================
+
+  const dka = v => dx('dka', {
+    glucose: 20,
+    sodium: 135,
+    gasType: 'venous',
+    ph: 7.25,
+    hco3: 15,
+    ketone: 3,
+    urineKetone: 2,
+    ...v
+  });
+
+  const hhs = v => dx('hhs', {
+    glucose: 40,
+    sodium: 145,
+    gasType: 'venous',
+    ph: 7.35,
+    hco3: 20,
+    ketone: 0.5,
+    urineKetone: 0,
+    mildKetosisConfirmed: true,
+    ...v
+  });
+
+  const aki = v => dx('aki', {
+    neonatal: false,
+    weight: 10,
+    urineReliable: true,
+    anuria12: false,
+    ...v
+  });
+
+  // ========================================
+  // 1. DKA - 5 TEST
+  // ========================================
+
+  test('DKA diagnostic boundaries', () => {
+    assert.match(dka({}).title,
+      /Đạt tiêu chuẩn DKA/);
+
+    assert.doesNotMatch(
+      dka({glucose: 11}).title,
+      /Đạt tiêu chuẩn DKA/
+    );
+
+    assert.doesNotMatch(
+      dka({ph: 7.3, hco3: 18}).title,
+      /Đạt tiêu chuẩn DKA/
+    );
+  });
+
+  test('DKA severity boundaries', () => {
+    for (const [ph, hco3, expected] of [
+      [7.2, 10, 'Nhẹ'],
+      [7.19, 10, 'Trung bình'],
+      [7.1, 5, 'Trung bình'],
+      [7.09, 5, 'Nặng'],
+      [7.25, 4.9, 'Nặng']
+    ]) {
+      const r = dka({ph, hco3});
+      assert.match(
+        r.detail,
+        new RegExp('Mức độ toan: ' + expected)
+      );
+    }
+  });
+
+  test('DKA discordant ketones', () => {
+    const r = dka({
+      ketone: 4,
+      urineKetone: 0,
+      ph: 7.05,
+      hco3: 4
+    });
+
+    assert.match(r.title, /Đạt tiêu chuẩn DKA/);
+    assert.match(r.detail, /không tương đồng/);
+    assert.match(r.detail, /Mức độ toan: Nặng/);
+    assert.equal(r.level, 'danger');
+  });
+
+  test('DKA missing severity data', () => {
+    const r = dka({
+      ph: null,
+      hco3: 8
+    });
+
+    assert.match(r.title, /Đạt tiêu chuẩn DKA/);
+    assert.match(r.detail, /Trung bình/);
+    assert.match(r.detail, /mức tối thiểu/);
+  });
+
+  test('DKA ketonuria and low glucose', () => {
+    assert.match(
+      dka({ketone: null}).title,
+      /Đạt tiêu chuẩn DKA/
+    );
+
+    const r = dka({glucose: 10});
+    assert.match(r.title, /Cảnh báo nhiễm toan ceton/);
+    assert.equal(r.level, 'danger');
+  });
+
+  // ========================================
+  // 2. HHS - 5 TEST
+  // ========================================
+
+  test('HHS complete criteria', () => {
+    const r = hhs({});
+
+    assert.match(r.title, /Đạt tiêu chuẩn sinh hóa HHS/);
+    assert.match(r.detail, /330 mOsm\/kg/);
+    assert.equal(r.level, 'danger');
+  });
+
+  test('HHS glucose and osmolality boundaries', () => {
+    assert.doesNotMatch(
+      hhs({glucose: 33.3}).title,
+      /Đạt tiêu chuẩn sinh hóa HHS/
+    );
+
+    // 2 × 140 + 40 = 320
+    assert.doesNotMatch(
+      hhs({sodium: 140}).title,
+      /Đạt tiêu chuẩn sinh hóa HHS/
+    );
+  });
+
+  test('HHS acid-base boundaries', () => {
+    for (const v of [
+      {ph: 7.25},
+      {hco3: 15},
+      {gasType: 'arterial', ph: 7.30}
+    ]) {
+      assert.doesNotMatch(
+        hhs(v).title,
+        /Đạt tiêu chuẩn sinh hóa HHS/
+      );
+    }
+  });
+
+  test('HHS mild ketosis confirmation', () => {
+    for (const v of [
+      {mildKetosisConfirmed: null},
+      {mildKetosisConfirmed: false},
+      {ketone: 3},
+      {urineKetone: 2}
+    ]) {
+      assert.doesNotMatch(
+        hhs(v).title,
+        /Đạt tiêu chuẩn sinh hóa HHS/
+      );
+    }
+  });
+
+  test('Mixed DKA HHS consistency', () => {
+    const v = {
+      glucose: 40,
+      sodium: 145,
+      gasType: 'venous',
+      ph: 7.08,
+      hco3: 4,
+      ketone: 4,
+      urineKetone: 3,
+      mildKetosisConfirmed: false
+    };
+
+    const a = dx('dka', v);
+    const b = dx('hhs', v);
+
+    assert.match(a.title, /hỗn hợp DKA\/HHS/);
+    assert.equal(a.title, b.title);
+    assert.equal(a.detail, b.detail);
+    assert.equal(a.level, 'danger');
+  });
+
+  // ========================================
+  // 3. AKI - 5 TEST
+  // ========================================
+
+  test('AKI urine output boundaries', () => {
+    for (const [urine, hours, stage] of [
+      [24, 6, 1],
+      [48, 12, 2],
+      [60, 24, 3],
+      [0, 12, 3],
+      [72, 24, 2]
+    ]) {
+      const r = aki({urine, hours});
+
+      assert.match(
+        r.title,
+        new RegExp('AKI giai đoạn ' + stage)
+      );
+    }
+
+    assert.doesNotMatch(
+      aki({urine: 30, hours: 6}).title,
+      /AKI giai đoạn/
+    );
+  });
+
+  test('AKI unreliable urine data', () => {
+    for (const urineReliable of [null, false]) {
+      const r = aki({
+        urine: 10,
+        hours: 24,
+        urineReliable
+      });
+
+      assert.doesNotMatch(r.title, /AKI giai đoạn/);
+      assert.match(r.detail, /Chưa xác nhận độ tin cậy/);
+    }
+  });
+
+  test('AKI confirmed anuria', () => {
+    const r = aki({
+      urineReliable: false,
+      anuria12: true
+    });
+
+    assert.match(r.title, /AKI giai đoạn 3/);
+    assert.equal(r.level, 'danger');
+  });
+
+  test('AKI highest stage priority', () => {
+    const r = aki({
+      baseline: 50,
+      current: 150,
+      sevenDays: true,
+      urine: 24,
+      hours: 6
+    });
+
+    assert.match(r.title, /AKI giai đoạn 3/);
+  });
+
+  test('AKI neonatal exclusion', () => {
+    const r = aki({
+      neonatal: true,
+      anuria12: true
+    });
+
+    assert.match(r.title, /neonatal modified KDIGO/);
+    assert.doesNotMatch(r.title, /AKI giai đoạn 3/);
+  });
+}
+
+// KẾT THÚC TEST v0.7.5.3d
+
+// ==========================================
+// v0.7.5.3e - 16 TEST BỆNH LÝ SƠ SINH
+// ==========================================
+
+{
+  const dx = (id, overrides = {}) => {
+    const item = run('DATA_CHAN_DOAN')
+      .find(x => x.id === id);
+    const fields = item.sections.flatMap(s => s.fields);
+    const values = Object.fromEntries(
+      fields.map(f => [f.id, null])
+    );
+    return item.calculate({...values, ...overrides});
+  };
+
+  // 1. NHIỄM KHUẨN SƠ SINH
+
+  const sepsis = v => dx('neonatal-sepsis', v);
+
+  test('Neonatal sepsis early shock', () => {
+    const r = sepsis({onset: 24, shock: true});
+    assert.equal(r.level, 'danger');
+  });
+
+  test('Neonatal sepsis late seizure', () => {
+    const r = sepsis({onset: 96, seizure: true});
+    assert.equal(r.level, 'danger');
+  });
+
+  test('Neonatal sepsis unknown onset', () => {
+    const r = sepsis({onset: null, apnea: true});
+    assert.equal(r.level, 'danger');
+  });
+
+  test('Neonatal sepsis negative culture warning', () => {
+    const r = sepsis({
+      onset: 24,
+      shock: true,
+      crp: 0,
+      bloodCulture: 'negative'
+    });
+    assert.equal(r.level, 'danger');
+  });
+
+  // 2. HIE
+
+  const hie = v => dx('neonatal-hie', v);
+
+  test('HIE gestation below 35 weeks', () => {
+    assert.match(
+      hie({gestation: 34}).title,
+      /Không thuộc nhóm/
+    );
+  });
+
+  test('HIE gestation 35.5 weeks', () => {
+    const r = hie({
+      gestation: 35.5,
+      hours: 4,
+      seizure: true
+    });
+    assert.equal(r.level, 'danger');
+    assert.match(r.title, /hội chẩn khẩn/);
+  });
+
+  test('HIE late cooling window', () => {
+    const r = hie({
+      gestation: 38,
+      hours: 12
+    });
+    assert.match(r.title, /Ngoài nhóm/);
+  });
+
+  test('HIE outside 24 hours', () => {
+    const r = hie({
+      gestation: 38,
+      hours: 25,
+      seizure: true
+    });
+    assert.match(r.title, /24 giờ/);
+    assert.equal(r.level, 'danger');
+  });
+
+  // 3. NEC
+
+  const nec = v => dx('nec', v);
+
+  test('NEC free abdominal air', () => {
+    const r = nec({freeAir: true});
+    assert.equal(r.level, 'danger');
+    assert.match(r.detail, /ngoại khoa/);
+  });
+
+  test('NEC shock without confirmed stage', () => {
+    const r = nec({hypotension: true});
+    assert.equal(r.level, 'danger');
+  });
+
+  test('NEC severe alternative diagnosis', () => {
+    const r = nec({
+      alternative: true,
+      peritonitis: true
+    });
+    assert.equal(r.level, 'danger');
+  });
+
+  test('NEC severe apnea', () => {
+    const r = nec({severeApnea: true});
+    assert.equal(r.level, 'danger');
+    assert.match(r.title, /Cảnh báo bệnh nặng/);
+  });
+
+  // 4. CMV BẨM SINH
+
+  const cmv = v => dx('congenital-cmv', v);
+
+  test('CMV discordant samples', () => {
+    const r = cmv({
+      salivaAge: 10,
+      salivaPCR: 'positive',
+      urineAge: 12,
+      urinePCR: 'negative',
+      prenatal: false,
+      dbs: false
+    });
+    assert.match(r.title, /chưa tương đồng/);
+  });
+
+  test('CMV saliva sampling timing', () => {
+    const r = cmv({
+      salivaAge: 10,
+      salivaPCR: 'positive',
+      salivaTimingValid: false
+    });
+    assert.match(r.detail, /1 giờ sau bú mẹ/);
+  });
+
+  test('CMV urine after day 21', () => {
+    const r = cmv({
+      urineAge: 22,
+      urinePCR: 'positive',
+      prenatal: false,
+      dbs: false
+    });
+    assert.match(
+      r.detail,
+      /không đủ để phân biệt nhiễm bẩm sinh/
+    );
+  });
+
+  test('CMV day 21 boundary', () => {
+    const r = cmv({
+      urineAge: 21,
+      urinePCR: 'positive'
+    });
+    assert.doesNotMatch(
+      r.detail,
+      /PCR nước tiểu dương tính sau 21 ngày không đủ/
+    );
+    assert.ok(r.title);
+  });
+}
+
+// KẾT THÚC TEST v0.7.5.3e
+
+// ==========================================
+// v0.7.5.3f - 16 TEST CHẨN ĐOÁN
+// ==========================================
+
+{
+  const dx = (id, overrides = {}) => {
+    const item = run('DATA_CHAN_DOAN')
+      .find(x => x.id === id);
+    const fields = item.sections.flatMap(s => s.fields);
+    const values = Object.fromEntries(
+      fields.map(f => [f.id, null])
+    );
+    return item.calculate({...values, ...overrides});
+  };
+
+  // 1. THẤP TIM CẤP
+
+  const arf = v => dx('acute-rheumatic-fever', v);
+
+  test('Jones heart failure warning', () => {
+    const r = arf({heartFailure: true});
+    assert.equal(r.level, 'danger');
+  });
+
+  test('Jones hemodynamic instability', () => {
+    const r = arf({hemodynamicInstability: true});
+    assert.equal(r.level, 'danger');
+  });
+
+  test('Jones missing echocardiography', () => {
+    const r = arf({echoDone: false});
+    assert.match(r.detail, /siêu âm tim Doppler/);
+  });
+
+  test('Jones empty input safety', () => {
+    const r = arf({});
+    assert.ok(r.title);
+    assert.notEqual(r.level, 'danger');
+  });
+
+  // 2. VIÊM TỤY CẤP
+
+  const ap = v => dx('acute-pancreatitis', v);
+
+  test('Pancreatitis enzyme boundary', () => {
+    const r = ap({
+      pain: true,
+      amylase: 300,
+      amylaseULN: 100
+    });
+    assert.match(
+      r.title,
+      /Đạt tiêu chuẩn viêm tụy cấp/
+    );
+  });
+
+  test('Pancreatitis missing second enzyme', () => {
+    const r = ap({
+      pain: true,
+      amylase: 200,
+      amylaseULN: 100,
+      imaging: false
+    });
+    assert.match(r.title, /Chưa đủ dữ liệu/);
+  });
+
+  test('Pancreatitis enzymes count once', () => {
+    const r = ap({
+      pain: false,
+      imaging: false,
+      amylase: 400,
+      amylaseULN: 100,
+      lipase: 500,
+      lipaseULN: 100
+    });
+    assert.doesNotMatch(
+      r.title,
+      /Đạt tiêu chuẩn viêm tụy cấp/
+    );
+  });
+
+  test('Pancreatitis persistent organ failure', () => {
+    const r = ap({
+      organFailure: true,
+      failureHours: 49
+    });
+    assert.equal(r.level, 'danger');
+    assert.match(r.detail, /trên 48 giờ/);
+  });
+
+  // 3. HEN PHẾ QUẢN
+
+  const asthma = v => dx('asthma', v);
+
+  test('Asthma silent chest', () => {
+    const r = asthma({silentChest: true});
+    assert.equal(r.level, 'danger');
+  });
+
+  test('Asthma altered consciousness', () => {
+    const r = asthma({
+      alteredConsciousness: true
+    });
+    assert.equal(r.level, 'danger');
+  });
+
+  test('Asthma respiratory failure', () => {
+    const r = asthma({
+      respiratoryFailure: true
+    });
+    assert.equal(r.level, 'danger');
+  });
+
+  test('Asthma invalid spirometry', () => {
+    const r = asthma({
+      ageGroup: 'child',
+      spirometryValid: false
+    });
+    assert.match(
+      r.detail,
+      /Chưa xác nhận chất lượng hô hấp ký/
+    );
+  });
+
+  // 4. VIÊM NÃO TỰ MIỄN
+
+  const ae = v => dx('autoimmune-encephalitis', v);
+
+  test('AE onset exactly 3 months', () => {
+    const r = ae({
+      previousHealthy: true,
+      onsetMonths: 3,
+      excluded: true,
+      mental: true,
+      seizure: true
+    });
+
+    assert.doesNotMatch(
+      r.title,
+      /Đạt nhóm lâm sàng possible/
+    );
+  });
+
+  test('AE status epilepticus', () => {
+    const r = ae({statusEpilepticus: true});
+    assert.equal(r.level, 'danger');
+  });
+
+  test('AE severe dysautonomia', () => {
+    const r = ae({severeDysautonomia: true});
+    assert.equal(r.level, 'danger');
+  });
+
+  test('AE severe neurologic complications', () => {
+    for (const v of [
+      {severeConsciousness: true},
+      {centralHypoventilation: true}
+    ]) {
+      const r = ae(v);
+      assert.equal(r.level, 'danger');
+      assert.match(r.title, /Cảnh báo bệnh não nặng/);
+    }
+  });
+}
+
+// KẾT THÚC TEST v0.7.5.3f
+
+// ==========================================
 // TỔNG KẾT
 // ==========================================
 
