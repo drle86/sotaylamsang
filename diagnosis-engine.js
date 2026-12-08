@@ -211,75 +211,8 @@ function dxEscape(value) {
 // ==========================================
 
 function renderDxReferences(item) {
-
-  const refs = item.references || [];
-
-  return `
-
-    <div class="ref-note"
-         style="font-size:12px;line-height:1.6">
-
-      ${item.scope ? `
-
-        <strong>Phạm vi áp dụng</strong>
-
-        <div>${dxEscape(item.scope)}</div>
-
-        <br>
-
-      ` : ''}
-
-      ${item.note ? `
-
-        <strong>Lưu ý lâm sàng</strong>
-
-        <div>${dxEscape(item.note)}</div>
-
-        <br>
-
-      ` : ''}
-
-      <strong>Tài liệu tham khảo</strong>
-
-      ${refs.map((ref, i) => `
-
-        <div style="margin-top:8px">
-
-          ${i + 1}. ${dxEscape(ref.text)}
-
-          ${ref.url &&
-            /^https:\/\//i.test(ref.url) ? `
-
-            <br>
-
-            <a
-              href="${dxEscape(ref.url)}"
-              target="_blank"
-              rel="noopener noreferrer"
-              style="color:var(--primary)"
-            >
-
-              Xem tài liệu gốc ↗
-
-            </a>
-
-          ` : ''}
-
-        </div>
-
-      `).join('')}
-
-      <br>
-
-      Công cụ hỗ trợ đánh giá tiêu chuẩn;
-      không thay thế chẩn đoán lâm sàng.
-
-    </div>
-
-  `;
-
+  return renderItemQuality('chandoan', item) + renderItemReferences(item);
 }
-
 
 // ==========================================
 // TẠO GIAO DIỆN TRƯỜNG NHẬP
@@ -715,7 +648,7 @@ function updateDiagnosisV7(item, fields) {
 
   'SỔ TAY LÂM SÀNG v' + APP_VERSION,
 
-  'Bản phát triển - chưa kiểm định lâm sàng.',
+  ...qualityLines('chandoan', item),
 
   'Thời điểm đánh giá: ' +
     new Date().toLocaleString('vi-VN'),
@@ -742,7 +675,7 @@ function updateDiagnosisV7(item, fields) {
 
   'Tài liệu tham khảo:',
 
-  ...(item.references || [])
+  ...getItemReferences(item)
     .map(ref => [
       ref.text,
       ref.url || ''

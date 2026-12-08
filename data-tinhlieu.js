@@ -192,3 +192,14 @@ const DATA_TINH_LIEU = [
   }
 
 ];
+
+// v0.7.5.4 - Trạng thái nội dung
+DATA_TINH_LIEU.forEach(item => {
+  item.quality = {
+    development: item.planned ? 'planned' : 'implemented',
+    evidence: 'pending',
+    software: item.planned ? 'pending' : 'partial',
+    clinical: 'unvalidated',
+    testVersion: item.planned ? null : '0.7.5.3'
+  };
+});

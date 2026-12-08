@@ -1,0 +1,13 @@
+{
+  "id": "./",
+  "name": "Sổ Tay Lâm Sàng",
+  "short_name": "Lâm Sàng",
+  "description": "Công cụ hỗ trợ đánh giá lâm sàng và tra cứu nhi khoa.",
+  "lang": "vi-VN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f4f7",
+  "theme_color": "#0f62fe",
+  "categories": ["medical", "health"]
+}

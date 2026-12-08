@@ -2,11 +2,14 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Lâm Sàng" />
     <title>Sổ Tay Lâm Sàng</title>
+
+<link rel="manifest" href="./manifest.webmanifest" />
+<meta name="theme-color" content="#0f62fe" />
     <style>
     :root {
       --bg: #f2f4f7;
@@ -46,7 +49,7 @@
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
-      padding: 12px 16px;
+      padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
     }
 
     .header-row {
@@ -637,6 +640,426 @@
 .ref-note a {
   overflow-wrap: anywhere;
 }
+/* ==========================================
+   PWA STATUS - v0.7.5.5
+   ========================================== */
+
+#pwaStatus {
+  max-width: 600px;
+  margin: 8px auto 0;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  background: #fff1c2;
+  color: #734b00;
+}
+
+#pwaStatus[hidden] {
+  display: none;
+}
+
+/* ==========================================
+   PROTOCOL ENGINE - v0.8.1e
+   ========================================== */
+
+.pt-paragraph {
+  font-size: 14px;
+  line-height: 1.75;
+  margin: 8px 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.pt-heading {
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 16px 0 8px;
+  color: var(--text);
+}
+
+.pt-list {
+  padding-left: 22px;
+  margin: 8px 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.pt-list li {
+  margin-bottom: 6px;
+}
+
+.pt-group {
+  border-left: 2px solid #dbeafe;
+  padding-left: 12px;
+  margin: 14px 0;
+}
+
+.pt-note,
+.pt-warning {
+  padding: 12px;
+  border-radius: 8px;
+  margin: 12px 0;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.pt-note {
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.pt-warning {
+  background: #fff1f2;
+  color: #991b1b;
+}
+
+.pt-algorithm {
+  padding-left: 22px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.pt-algorithm li {
+  padding: 8px;
+  margin-bottom: 8px;
+}
+
+.pt-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 12px 0;
+}
+
+.pt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pt-table th,
+.pt-table td {
+  border: 1px solid #d1d5db;
+  padding: 9px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.pt-table th {
+  background: #eff6ff;
+  color: #1e3a8a;
+}
+
+/* ==========================================
+   PROTOCOL READING - v0.8.2a
+   ========================================== */
+
+.pt-chapter {
+  padding: 0;
+  overflow: hidden;
+}
+
+.pt-chapter-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 12px;
+  min-height: 48px;
+  box-sizing: border-box;
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pt-chapter-summary::-webkit-details-marker {
+  display: none;
+}
+
+.pt-chapter-summary::marker {
+  content: '';
+}
+
+.pt-chapter-summary:focus-visible {
+  outline: 2px solid #0f62fe;
+  outline-offset: -3px;
+}
+
+.pt-chapter-number {
+  min-width: 30px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f62fe;
+}
+
+.pt-chapter-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pt-chevron {
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  flex-shrink: 0;
+  border-right: 2px solid #64748b;
+  border-bottom: 2px solid #64748b;
+  transform: rotate(45deg);
+}
+
+.pt-chapter[open] > .pt-chapter-summary
+.pt-chevron {
+  transform: rotate(225deg);
+}
+
+.pt-chapter[open] > .pt-chapter-summary {
+  border-bottom: 1px solid #dbeafe;
+}
+
+.pt-chapter-content {
+  padding: 12px 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pt-toolbar-btn {
+  flex: 1 1 110px;
+  min-height: 44px;
+  padding: 9px 12px;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Tối ưu đọc trên màn hình nhỏ */
+
+@media (max-width: 480px) {
+
+  .pt-chapter-content {
+    padding: 10px 12px;
+  }
+
+  .pt-paragraph,
+  .pt-list,
+  .pt-algorithm {
+    font-size: 15px;
+    line-height: 1.75;
+  }
+
+  .pt-group {
+    padding-left: 8px;
+  }
+
+}
+
+/* ==========================================
+   PROTOCOL TOC - v0.8.2b
+   ========================================== */
+
+.pt-toc {
+  padding: 0;
+  overflow: hidden;
+}
+
+.pt-toc-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 650;
+  color: #0f62fe;
+  list-style: none;
+}
+
+.pt-toc-summary::-webkit-details-marker {
+  display: none;
+}
+
+.pt-toc-summary::marker {
+  content: '';
+}
+
+.pt-toc[open] > .pt-toc-summary {
+  border-bottom: 1px solid #dbeafe;
+}
+
+.pt-toc[open] > .pt-toc-summary .pt-chevron {
+  transform: rotate(225deg);
+}
+
+.pt-toc-content {
+  padding: 5px 12px;
+}
+
+.pt-toc-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid #e5e7eb;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.pt-toc-item:last-child {
+  border-bottom: 0;
+}
+
+.pt-toc-number {
+  min-width: 26px;
+  color: #0f62fe;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pt-toc-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pt-toc-arrow {
+  font-size: 20px;
+  color: #64748b;
+}
+
+.pt-toc-item:active {
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.pt-chapter-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.pt-back-toc {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #0f62fe;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pt-toc-summary:focus-visible,
+.pt-toc-item:focus-visible,
+.pt-back-toc:focus-visible {
+  outline: 2px solid #0f62fe;
+  outline-offset: -2px;
+}
+
+/* Tránh tiêu đề bị che bởi header cố định */
+
+.pt-chapter,
+.pt-toc,
+#pt-references {
+  scroll-margin-top:
+    calc(140px + env(safe-area-inset-top, 0px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .pt-chevron {
+    transition: none;
+  }
+
+}
+
+/* ==========================================
+   PROTOCOL CROSS-LINK - v0.8.2c
+   ========================================== */
+
+.pt-related {
+  margin-top: 14px;
+}
+
+.pt-related-description {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted, #64748b);
+  margin: 8px 0 12px;
+}
+
+.pt-related-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px;
+  margin-top: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  color: #1e40af;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.pt-related-icon {
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.pt-related-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pt-related-arrow {
+  flex-shrink: 0;
+  font-size: 23px;
+  color: #0f62fe;
+}
+
+.pt-related-link:active {
+  background: #dbeafe;
+}
+
+.pt-related-link:focus-visible {
+  outline: 2px solid #0f62fe;
+  outline-offset: 2px;
+}
 
 </style>
 
@@ -672,13 +1095,17 @@
   <div class="search-row">
 
     <input
-      type="text"
-      id="searchInput"
-      class="search-input"
-      placeholder="Tìm kiếm nội dung..."
-      oninput="renderList()"
-      autocomplete="off"
-    />
+      <input
+  type="search"
+  id="searchInput"
+  class="search-input"
+  placeholder="Tìm kiếm nội dung..."
+  autocomplete="off"
+  autocorrect="off"
+  autocapitalize="off"
+  spellcheck="false"
+  enterkeyhint="search"
+/>
 
     <button
       type="button"
@@ -756,6 +1183,12 @@
 
 </header>
 
+<div id="pwaStatus"
+     role="status"
+     aria-live="polite"
+     hidden>
+</div>
+
 <main id="appMain"></main>
 
 <nav class="bottom-nav">
@@ -785,7 +1218,11 @@
 <script src="score-engine.js"></script>
 <script src="diagnosis-engine.js"></script>
 <script src="data-chandoan.js"></script>
+<script src="protocol-schema.js"></script>
+<script src="protocol-validator.js"></script>
+<script src="protocol-catalog.js"></script>
 <script src="data-phacdo.js"></script>
+<script src="protocol-engine.js"></script>
 <script src="data-tinhlieu.js"></script>
 
 <script>
@@ -1236,7 +1673,7 @@ function renderList() {
           <div class="item-sub">
 
             ${item.subtitle || ''}
-
+            <div>${scoreEscape(QUALITY_LABELS.development[getItemQuality(currentProject,item).development])}</div>
           </div>
 
           <div class="category-tags">
@@ -1270,6 +1707,101 @@ function renderList() {
     `;
   }).join('');
 }
+
+// ==========================================
+// LIÊN KẾT THƯ VIỆN - v0.8.2c
+// ==========================================
+
+function renderRelatedKnowledge(project, id) {
+
+  const main =
+    document.getElementById('appMain');
+
+  if (!main) return;
+
+
+  let relatedHtml = '';
+
+
+  // Chẩn đoán -> Phác đồ
+
+  if (project === 'chandoan') {
+
+    relatedHtml = ptRenderRelatedArticles(
+
+      id,
+
+      DATA_PHAC_DO
+
+    );
+
+  }
+
+
+  // Phác đồ -> Chẩn đoán
+
+  else if (project === 'phacdo') {
+
+    const article = ptFindArticle(
+
+      id,
+
+      DATA_PHAC_DO
+
+    );
+
+
+    relatedHtml = ptRenderRelatedDiagnosis(
+
+      article,
+
+      DATA_CHAN_DOAN
+
+    );
+
+  }
+
+
+  if (!relatedHtml) return;
+
+
+  main.insertAdjacentHTML(
+
+    'beforeend',
+
+    relatedHtml
+
+  );
+
+
+  ptBindCrossLinks(main, {
+
+    getItems(project) {
+
+      if (project === 'phacdo') {
+
+        return DATA_PHAC_DO;
+
+      }
+
+      if (project === 'chandoan') {
+
+        return DATA_CHAN_DOAN;
+
+      }
+
+      return [];
+
+    },
+
+    switchProject,
+
+    openItem
+
+  });
+
+}
+
   function openItem(id) {
   closeFilterPanel();
   currentItemId = id;
@@ -1281,6 +1813,7 @@ function renderList() {
     if (currentProject === 'chandoan') renderDiagnosisV7(id);
     if (currentProject === 'phacdo') renderProtocolDetail(id);
     if (currentProject === 'tinhlieu') renderCalcDetail(id);
+    renderRelatedKnowledge(currentProject, id);
   }
 
  // ==========================================
@@ -1300,16 +1833,10 @@ function goBack() {
 }
   // ---- 3. CHI TIẾT PHÁC ĐỒ ----
   function renderProtocolDetail(id) {
-    const item = DATA_PHAC_DO.find(x => x.id === id);
-    document.getElementById('headerTitle').innerText = item.title;
-    const main = document.getElementById('appMain');
-    main.innerHTML = item.steps.map(s => `
-      <div class="card">
-        <h3 class="step-title">${s.step}</h3>
-        <p class="step-body">${s.content}</p>
-      </div>
-    `).join('') + `<div class="ref-note">Nguồn: ${item.source}</div>`;
-  }
+
+  renderProtocolV8(id);
+
+}
  
 // ==========================================
 // 4. CÔNG CỤ TÍNH LIỀU
@@ -1331,7 +1858,7 @@ function renderCalcDetail(id) {
         <h3 class="card-title">Chưa triển khai</h3>
         <p class="step-body">${item.note}</p>
       </div>
-    `;
+    ` + renderItemQuality('tinhlieu', item) + renderItemReferences(item);
 
     return;
   }
@@ -1400,15 +1927,9 @@ function renderCalcDetail(id) {
 
     </div>
 
-    <div class="ref-note">
-
-      ${item.source ?
-        'Nguồn: ' + item.source + '<br>' : ''}
-
-      Công cụ quy đổi số học; kiểm tra đơn vị,
-      chỉ định và kết quả trước khi sử dụng.
-
-    </div>
+    ${renderItemQuality('tinhlieu', item)}
+    ${renderItemReferences(item)}
+    <div class="ref-note">Công cụ quy đổi số học; kiểm tra đơn vị, chỉ định và kết quả trước khi sử dụng.</div>
 
   `;
 
@@ -1519,7 +2040,9 @@ function updateCalcResult(item) {
 
     // Tạo nội dung sao chép
     const text = [
-
+      'SỔ TAY LÂM SÀNG v' + APP_VERSION,
+      ...qualityLines('tinhlieu', item),
+      'Thời điểm: ' + new Date().toLocaleString('vi-VN'),
       item.title,
 
       ...item.fields.map(f =>
@@ -1528,9 +2051,10 @@ function updateCalcResult(item) {
 
       ...results.map(r =>
         `${r.label}: ${format(r.value)} ${r.unit}`
-      )
-
-    ].join('\n');
+      ),
+      item.note || '',
+      ...getItemReferences(item).map(r => [r.text,r.url].filter(Boolean).join('\n'))
+    ].filter(Boolean).join('\n');
 
     copy.disabled = false;
 
@@ -1587,5 +2111,226 @@ renderList();
     });
   }
 </script>
+
+<script>
+// ==========================================
+// PWA STATUS - v0.7.5.5c
+// ==========================================
+
+(() => {
+
+  const status =
+    document.getElementById('pwaStatus');
+
+  if (!status) return;
+
+  let updateAvailable = false;
+  let cacheReady = false;
+
+  function renderStatus() {
+
+    const messages = [];
+
+    if (!navigator.onLine) {
+
+      messages.push(
+        cacheReady
+          ? 'Đang offline — sử dụng dữ liệu đã lưu.'
+          : 'Đang offline — chưa xác nhận bộ nhớ đệm.'
+      );
+
+    }
+
+    if (updateAvailable) {
+
+      messages.push(
+        'Có phiên bản mới. Hãy đóng toàn bộ cửa sổ ứng dụng rồi mở lại để cập nhật.'
+      );
+
+    }
+
+    status.textContent = messages.join(' | ');
+    status.hidden = messages.length === 0;
+
+  }
+
+  window.addEventListener('online', renderStatus);
+  window.addEventListener('offline', renderStatus);
+
+  renderStatus();
+
+  if (!('serviceWorker' in navigator)) return;
+
+  navigator.serviceWorker.ready.then(registration => {
+
+    cacheReady = Boolean(
+      navigator.serviceWorker.controller
+    );
+
+    function checkWaiting() {
+
+      updateAvailable = Boolean(
+        registration.waiting &&
+        navigator.serviceWorker.controller
+      );
+
+      renderStatus();
+
+    }
+
+    function watchWorker(worker) {
+
+      if (!worker) return;
+
+      worker.addEventListener(
+        'statechange',
+        checkWaiting
+      );
+
+      checkWaiting();
+
+    }
+
+    registration.addEventListener(
+      'updatefound',
+      () => watchWorker(registration.installing)
+    );
+
+    watchWorker(registration.installing);
+
+    navigator.serviceWorker.addEventListener(
+      'controllerchange',
+      () => {
+
+        cacheReady = Boolean(
+          navigator.serviceWorker.controller
+        );
+
+        checkWaiting();
+
+      }
+    );
+
+    checkWaiting();
+
+    if (navigator.onLine) {
+
+      registration.update().catch(error => {
+        console.warn('PWA update check:', error);
+      });
+
+    }
+
+  }).catch(error => {
+    console.warn('PWA status:', error);
+  });
+
+})();
+</script>
+
+<script>
+// ==========================================
+// LIVE SEARCH - v0.7.5.6
+// ==========================================
+
+(() => {
+
+  const input =
+    document.getElementById('searchInput');
+
+  if (!input) return;
+
+  let lastValue = input.value;
+  let frame = null;
+  let watcher = null;
+
+  function updateSearch() {
+
+    if (frame !== null) {
+      cancelAnimationFrame(frame);
+    }
+
+    frame = requestAnimationFrame(() => {
+
+      frame = null;
+
+      const value = input.value;
+
+      if (value === lastValue) return;
+
+      lastValue = value;
+
+      renderList();
+
+    });
+
+  }
+
+  // Nhập hoặc xóa từng ký tự
+  input.addEventListener('input', updateSearch);
+
+  // Bàn phím và nút xóa của Safari
+  input.addEventListener('search', updateSearch);
+  input.addEventListener('change', updateSearch);
+  input.addEventListener('keyup', updateSearch);
+
+  // Hỗ trợ bộ gõ tiếng Việt
+  input.addEventListener(
+    'compositionupdate',
+    updateSearch
+  );
+
+  input.addEventListener(
+    'compositionend',
+    updateSearch
+  );
+
+  // Dự phòng khi bàn phím không phát sự kiện
+  input.addEventListener('focus', () => {
+
+    lastValue = input.value;
+
+    if (watcher !== null) {
+      clearInterval(watcher);
+    }
+
+    watcher = setInterval(() => {
+
+      if (input.value !== lastValue) {
+        updateSearch();
+      }
+
+    }, 100);
+
+  });
+
+  input.addEventListener('blur', () => {
+
+    if (watcher !== null) {
+
+      clearInterval(watcher);
+      watcher = null;
+
+    }
+
+    updateSearch();
+
+  });
+
+  input.addEventListener('keydown', event => {
+
+    if (event.key === 'Enter' &&
+        !event.isComposing) {
+
+      event.preventDefault();
+      updateSearch();
+
+    }
+
+  });
+
+})();
+</script>
+
 </body>
 </html>

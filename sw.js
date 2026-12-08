@@ -1,14 +1,15 @@
 
 // ==========================================
-// SERVICE WORKER - v0.7.5.3
+// SERVICE WORKER - v0.7.5.6
 // ==========================================
 
-const CACHE_NAME = 'lam-sang-v0-7-5-3';
+const CACHE_NAME = 'lam-sang-v0-8-10d';
 
 const ASSETS = [
 
   './',
   './index.html',
+  './manifest.webmanifest',
   './config.js',
 
   './score-engine.js',
@@ -17,7 +18,11 @@ const ASSETS = [
   './diagnosis-engine.js',
   './data-chandoan.js',
 
+  './protocol-schema.js',
+  './protocol-validator.js',
+  './protocol-catalog.js',
   './data-phacdo.js',
+  './protocol-engine.js',
   './data-tinhlieu.js'
 
 ];

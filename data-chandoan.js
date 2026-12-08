@@ -14240,3 +14240,574 @@ DATA_CHAN_DOAN.push(
 })();
 
 // KẾT THÚC v0.7.5.3f
+
+// v0.7.5.4 - Trạng thái nội dung
+DATA_CHAN_DOAN.forEach(item => {
+  item.quality = {
+    development: item.planned ? 'planned' : 'implemented',
+    evidence: 'preliminary',
+    software: item.planned ? 'pending' : 'partial',
+    clinical: 'unvalidated',
+    testVersion: item.planned ? null : '0.7.5.3'
+  };
+});
+// ==========================================
+// v0.8.10a - SLE CLASSIFICATION ENGINE
+// ==========================================
+const SLE_EULAR_DOMAINS = [
+  [['euFever', 2]],
+  [['euLeukopenia', 3], ['euThrombocytopenia', 4], ['euHemolysis', 4]],
+  [['euDelirium', 2], ['euPsychosis', 3], ['euSeizure', 5]],
+  [['euAlopecia', 2], ['euOralUlcer', 2], ['euCutaneousChronic', 4], ['euCutaneousAcute', 6]],
+  [['euEffusion', 5], ['euPericarditis', 6]],
+  [['euJoint', 6]],
+  [['euProteinuria', 4], ['euRenalII_V', 8], ['euRenalIII_IV', 10]],
+  [['euAPL', 2]],
+  [['euLowOneComplement', 3], ['euLowBothComplement', 4]],
+  [['euSpecificAntibody', 6]]
+];
+
+const SLE_SLICC_CLINICAL = [
+  'slAcuteSkin', 'slChronicSkin', 'slUlcer',
+  'slAlopecia', 'slSynovitis', 'slSerositis',
+  'slRenal', 'slNeurologic', 'slHemolysis',
+  'slLeukopenia', 'slThrombocytopenia'
+];
+
+const SLE_SLICC_IMMUNE = [
+  'slANA', 'slDsDNA', 'slSm',
+  'slAPL', 'slLowComplement', 'slCoombs'
+];
+
+function dxSleUnknown(value) {
+  return value !== true && value !== false;
+}
+
+function dxSleEular(v) {
+  const domains = SLE_EULAR_DOMAINS.map(group => {
+    const confirmed = Math.max(0, ...group
+      .filter(([id]) => v[id] === true)
+      .map(([, points]) => points));
+    const possible = Math.max(0, ...group
+      .filter(([id]) => v[id] !== false)
+      .map(([, points]) => points));
+    return {confirmed, possible};
+  });
+  const score = domains.reduce((sum, d) => sum + d.confirmed, 0);
+  const maxScore = domains.reduce((sum, d) => sum + d.possible, 0);
+  const clinical = domains.slice(0, 7).some(d => d.confirmed > 0);
+  const clinicalPossible = domains.slice(0, 7).some(d => d.possible > 0);
+  let status = null;
+  if (v.euANA === false || maxScore < 10 || !clinicalPossible) {
+    status = false;
+  } else if (v.euANA === true && score >= 10 && clinical) {
+    status = true;
+  }
+  return {status, score, maxScore, clinical};
+}
+
+function dxSleSlicc(v) {
+  const clinical = SLE_SLICC_CLINICAL.map(id => v[id]);
+  const immune = SLE_SLICC_IMMUNE.map(id => v[id]);
+  const all = [...clinical, ...immune];
+  const clinicalCount = clinical.filter(x => x === true).length;
+  const immuneCount = immune.filter(x => x === true).length;
+  const total = clinicalCount + immuneCount;
+  const unknown = all.filter(dxSleUnknown).length;
+  const standard = dxAnd(
+    dxAtLeast(all, 4),
+    dxAtLeast(clinical, 1),
+    dxAtLeast(immune, 1)
+  );
+  const biopsy = dxAnd(
+    v.slBiopsy,
+    dxOr(v.slANA, v.slDsDNA)
+  );
+  return {
+    status: dxOr(standard, biopsy),
+    standard, biopsy, clinicalCount,
+    immuneCount, total, unknown
+  };
+}
+
+function dxSleStatus(value) {
+  if (value === true) return 'Đạt tiêu chuẩn phân loại';
+  if (value === false) return 'Không đạt tiêu chuẩn phân loại';
+  return 'Chưa đủ dữ liệu kết luận';
+}
+// ==========================================
+// 23. LUPUS BAN ĐỎ HỆ THỐNG - cSLE
+// EULAR/ACR 2019 - SLICC 2012
+// ==========================================
+DATA_CHAN_DOAN.push({
+  id: 'sle',
+  title: 'Lupus ban đỏ hệ thống (cSLE)',
+  subtitle: 'Tiêu chuẩn phân loại EULAR/ACR 2019 và SLICC 2012',
+  categories: ['immunology', 'nephrology', 'hematology'],
+  keywords: 'lupus sle csle jsle lupus ban do he thong eular acr slicc ana dsdna sm c3 c4 viem than lupus',
+  scope: 'Đối chiếu tiêu chuẩn phân loại lupus ban đỏ hệ thống ở trẻ em và thiếu niên.',
+  note: 'Đây là công cụ đối chiếu tiêu chuẩn phân loại, không phải công cụ xác nhận hoặc loại trừ chẩn đoán lupus. Chỉ chọn Có khi tiêu chí đã được xác nhận theo đúng định nghĩa của bộ tiêu chuẩn và không có nguyên nhân khác giải thích phù hợp hơn. Hai bộ tiêu chuẩn được đánh giá độc lập. Không nhập lại máy móc kết quả từ bộ tiêu chuẩn này sang bộ tiêu chuẩn khác.',
+  quality: {
+    development: 'implemented',
+    evidence: 'preliminary',
+    software: 'pending',
+    clinical: 'unvalidated'
+  },
+  sections: [
+    // EULAR/ACR 2019
+    dxSection('1. EULAR/ACR 2019 - Điều kiện đầu vào', [
+      dxYesNo('euANA', 'ANA dương tính ít nhất một lần',
+        'Hiệu giá từ 1:80 bằng HEp-2 hoặc xét nghiệm tương đương. ANA là điều kiện đầu vào, không được cộng điểm.')
+    ]),
+    dxSection('2. EULAR/ACR - Toàn thân', [
+      dxYesNo('euFever', 'Sốt trên 38,3°C - 2 điểm',
+        'Không có nguyên nhân khác giải thích phù hợp hơn.')
+    ]),
+    dxSection('3. EULAR/ACR - Huyết học', [
+      dxYesNo('euLeukopenia', 'Giảm bạch cầu - 3 điểm',
+        'Bạch cầu dưới 4 G/L.'),
+      dxYesNo('euThrombocytopenia', 'Giảm tiểu cầu - 4 điểm',
+        'Tiểu cầu dưới 100 G/L.'),
+      dxYesNo('euHemolysis', 'Tan máu tự miễn - 4 điểm',
+        'Có bằng chứng tan máu và xét nghiệm Coombs trực tiếp dương tính.')
+    ]),
+    dxSection('4. EULAR/ACR - Thần kinh tâm thần', [
+      dxYesNo('euDelirium', 'Sảng - 2 điểm',
+        'Đáp ứng định nghĩa delirium của tiêu chuẩn gốc.'),
+      dxYesNo('euPsychosis', 'Loạn thần - 3 điểm',
+        'Hoang tưởng hoặc ảo giác không giải thích phù hợp hơn bởi nguyên nhân khác.'),
+      dxYesNo('euSeizure', 'Co giật - 5 điểm',
+        'Co giật khu trú hoặc toàn thể.')
+    ]),
+    dxSection('5. EULAR/ACR - Da và niêm mạc', [
+      dxYesNo('euAlopecia', 'Rụng tóc không sẹo - 2 điểm',
+        'Được xác nhận qua khám lâm sàng.'),
+      dxYesNo('euOralUlcer', 'Loét miệng - 2 điểm',
+        'Được xác nhận qua khám lâm sàng.'),
+      dxYesNo('euCutaneousChronic', 'Lupus da bán cấp hoặc dạng đĩa - 4 điểm'),
+      dxYesNo('euCutaneousAcute', 'Lupus da cấp tính - 6 điểm',
+        'Ban cánh bướm hoặc ban lupus da cấp tính lan tỏa phù hợp định nghĩa.')
+    ]),
+    dxSection('6. EULAR/ACR - Thanh mạc', [
+      dxYesNo('euEffusion', 'Tràn dịch màng phổi hoặc màng tim - 5 điểm',
+        'Có bằng chứng hình ảnh học phù hợp.'),
+      dxYesNo('euPericarditis', 'Viêm màng ngoài tim cấp - 6 điểm',
+        'Đáp ứng định nghĩa viêm màng ngoài tim cấp trong tiêu chuẩn gốc.')
+    ]),
+    dxSection('7. EULAR/ACR - Cơ xương khớp', [
+      dxYesNo('euJoint', 'Tổn thương khớp - 6 điểm',
+        'Viêm màng hoạt dịch ít nhất 2 khớp, hoặc đau ít nhất 2 khớp kèm cứng khớp buổi sáng từ 30 phút.')
+    ]),
+    dxSection('8. EULAR/ACR - Thận', [
+      dxYesNo('euProteinuria', 'Protein niệu - 4 điểm',
+        'Trên 0,5 g/24 giờ hoặc tỷ số protein/creatinine niệu tương đương.'),
+      dxYesNo('euRenalII_V', 'Sinh thiết viêm thận lupus class II hoặc V - 8 điểm'),
+      dxYesNo('euRenalIII_IV', 'Sinh thiết viêm thận lupus class III hoặc IV - 10 điểm')
+    ]),
+    dxSection('9. EULAR/ACR - Kháng thể kháng phospholipid', [
+      dxYesNo('euAPL', 'Kháng thể kháng phospholipid - 2 điểm',
+        'Lupus anticoagulant, anticardiolipin hoặc anti-beta2 glycoprotein I đáp ứng định nghĩa và ngưỡng của tiêu chuẩn gốc.')
+    ]),
+    dxSection('10. EULAR/ACR - Bổ thể', [
+      dxYesNo('euLowOneComplement', 'Giảm C3 hoặc C4 - 3 điểm'),
+      dxYesNo('euLowBothComplement', 'Giảm cả C3 và C4 - 4 điểm')
+    ]),
+    dxSection('11. EULAR/ACR - Kháng thể đặc hiệu SLE', [
+      dxYesNo('euSpecificAntibody', 'Anti-dsDNA hoặc anti-Sm - 6 điểm',
+        'Anti-dsDNA cần được xác định bằng phương pháp có độ đặc hiệu ít nhất 90% đối với SLE so với nhóm bệnh chứng phù hợp.')
+    ]),
+    // SLICC 2012
+    dxSection('12. SLICC 2012 - 11 tiêu chí lâm sàng', [
+      dxYesNo('slAcuteSkin', 'Lupus da cấp hoặc bán cấp',
+        'Đáp ứng định nghĩa SLICC về tổn thương lupus da cấp hoặc bán cấp.'),
+      dxYesNo('slChronicSkin', 'Lupus da mạn tính',
+        'Bao gồm các kiểu tổn thương da mạn tính được SLICC công nhận.'),
+      dxYesNo('slUlcer', 'Loét miệng hoặc mũi',
+        'Loại trừ các nguyên nhân khác.'),
+      dxYesNo('slAlopecia', 'Rụng tóc không sẹo',
+        'Không do nguyên nhân khác.'),
+      dxYesNo('slSynovitis', 'Viêm màng hoạt dịch hoặc tổn thương khớp',
+        'Ít nhất 2 khớp theo định nghĩa SLICC.'),
+      dxYesNo('slSerositis', 'Viêm thanh mạc',
+        'Viêm màng phổi hoặc màng ngoài tim theo định nghĩa SLICC.'),
+      dxYesNo('slRenal', 'Tổn thương thận',
+        'Protein niệu tương đương từ 500 mg/24 giờ hoặc trụ hồng cầu.'),
+      dxYesNo('slNeurologic', 'Tổn thương thần kinh',
+        'Co giật, loạn thần, viêm tủy, bệnh thần kinh ngoại biên hoặc sọ não, mononeuritis multiplex hoặc trạng thái lú lẫn cấp theo định nghĩa SLICC.'),
+      dxYesNo('slHemolysis', 'Thiếu máu tan máu'),
+      dxYesNo('slLeukopenia', 'Giảm bạch cầu hoặc lymphocyte',
+        'Bạch cầu dưới 4 G/L hoặc lymphocyte dưới 1 G/L ít nhất một lần, không do nguyên nhân khác.'),
+      dxYesNo('slThrombocytopenia', 'Giảm tiểu cầu',
+        'Tiểu cầu dưới 100 G/L ít nhất một lần, không do nguyên nhân khác.')
+    ]),
+    dxSection('13. SLICC 2012 - 6 tiêu chí miễn dịch', [
+      dxYesNo('slANA', 'ANA trên giới hạn tham chiếu'),
+      dxYesNo('slDsDNA', 'Anti-dsDNA dương tính',
+        'Trên giới hạn tham chiếu; nếu dùng ELISA, cần trên 2 lần giới hạn tham chiếu.'),
+      dxYesNo('slSm', 'Anti-Sm dương tính'),
+      dxYesNo('slAPL', 'Kháng thể kháng phospholipid',
+        'Đáp ứng định nghĩa riêng của SLICC 2012.'),
+      dxYesNo('slLowComplement', 'Giảm bổ thể',
+        'Giảm C3, C4 hoặc CH50.'),
+      dxYesNo('slCoombs', 'Coombs trực tiếp dương tính',
+        'Chỉ tính tiêu chí này khi không có thiếu máu tan máu.')
+    ]),
+    dxSection('14. SLICC 2012 - Sinh thiết thận', [
+      dxYesNo('slBiopsy', 'Sinh thiết thận phù hợp viêm thận lupus',
+        'Đánh giá theo phân loại mô bệnh học phù hợp. Nhánh này cần ANA hoặc anti-dsDNA dương tính.')
+    ]),
+    // CẢNH BÁO ĐỘC LẬP
+    dxSection('15. Dấu hiệu tổn thương cơ quan nghiêm trọng', [
+      dxYesNo('severeRenal', 'AKI, thiểu niệu hoặc tăng huyết áp nghiêm trọng'),
+      dxYesNo('severeNeuro', 'Co giật cấp, giảm tri giác hoặc tổn thương thần kinh nặng'),
+      dxYesNo('severePulmonary', 'Xuất huyết phế nang hoặc suy hô hấp'),
+      dxYesNo('severeCardiac', 'Viêm cơ tim nặng hoặc nghi chèn ép tim'),
+      dxYesNo('severeHematologic', 'Tan máu nặng hoặc xuất huyết nghiêm trọng'),
+      dxYesNo('suspectedMAS', 'Nghi hội chứng hoạt hóa đại thực bào hoặc HLH'),
+      dxYesNo('suspectedSepsis', 'Nghi nhiễm khuẩn huyết hoặc nhiễm khuẩn nặng')
+    ])
+  ],
+  calculate(v) {
+    const eu = dxSleEular(v);
+    const sl = dxSleSlicc(v);
+    const warnings = [
+      ['severeRenal', 'Tổn thương thận nghiêm trọng'],
+      ['severeNeuro', 'Tổn thương thần kinh nghiêm trọng'],
+      ['severePulmonary', 'Tổn thương phổi nghiêm trọng'],
+      ['severeCardiac', 'Tổn thương tim nghiêm trọng'],
+      ['severeHematologic', 'Tổn thương huyết học nghiêm trọng'],
+      ['suspectedMAS', 'Nghi MAS/HLH'],
+      ['suspectedSepsis', 'Nghi nhiễm khuẩn nặng']
+    ].filter(([id]) => v[id] === true).map(([, label]) => label);
+    const lines = [
+      'EULAR/ACR 2019: ' + dxSleStatus(eu.status),
+      'Điểm đã xác nhận: ' + eu.score + '/51',
+      'Khoảng điểm khả dĩ: ' + eu.score + '-' + eu.maxScore,
+      'ANA đầu vào: ' + (v.euANA === true ? 'Đạt' :
+        v.euANA === false ? 'Không đạt' : 'Chưa rõ'),
+      'Có tiêu chí lâm sàng: ' + (eu.clinical ? 'Đã xác nhận' : 'Chưa xác nhận'),
+      '',
+      'SLICC 2012: ' + dxSleStatus(sl.status),
+      'Tiêu chí lâm sàng: ' + sl.clinicalCount + '/11',
+      'Tiêu chí miễn dịch: ' + sl.immuneCount + '/6',
+      'Tổng tiêu chí xác nhận: ' + sl.total + '/17',
+      'Tiêu chí chưa rõ: ' + sl.unknown,
+      'Nhánh thông thường: ' + dxSleStatus(sl.standard),
+      'Nhánh sinh thiết thận: ' + dxSleStatus(sl.biopsy),
+      '',
+      'Kết quả phân loại không thay thế chẩn đoán lâm sàng.'
+    ];
+    if (v.slCoombs === true && v.slHemolysis === true) {
+      return dxResult(
+        'Dữ liệu SLICC chưa nhất quán',
+        'Không được tính Coombs trực tiếp là tiêu chí miễn dịch khi có thiếu máu tan máu. Kiểm tra lại dữ liệu.' +
+        (warnings.length ? '\nCẢNH BÁO: ' + warnings.join('; ') +
+        '. Cần đánh giá khẩn cấp.' : ''),
+        warnings.length ? 'danger' : 'warn'
+      );
+    }
+    if (warnings.length) {
+      lines.push('', 'CẢNH BÁO: ' + warnings.join('; '));
+      lines.push('Cần đánh giá chuyên khoa và xử trí khẩn theo bệnh cảnh, không chờ đủ tiêu chuẩn phân loại.');
+      return dxResult('Cảnh báo tổn thương cơ quan nghiêm trọng', lines.join('\n'), 'danger');
+    }
+    if (eu.status === true || sl.status === true) {
+      return dxResult('Đạt ít nhất một bộ tiêu chuẩn phân loại SLE',
+        lines.join('\n'), 'ok');
+    }
+    if (eu.status === false && sl.status === false) {
+      return dxResult('Chưa đạt cả hai bộ tiêu chuẩn phân loại',
+        lines.join('\n'), 'neutral');
+    }
+    return dxResult('Chưa đủ dữ liệu phân loại SLE',
+      lines.join('\n'), 'warn');
+  },
+  references: [
+    dxRef(
+      'Aringer M et al. 2019 EULAR/ACR Classification Criteria for Systemic Lupus Erythematosus.',
+      'https://doi.org/10.1002/art.40930'
+    ),
+    dxRef(
+      'Petri M et al. Derivation and Validation of the SLICC Classification Criteria for Systemic Lupus Erythematosus. 2012.',
+      'https://pubmed.ncbi.nlm.nih.gov/22553077/'
+    )
+  ]
+});
+
+// KẾT THÚC v0.8.10a - SLE
+// ==========================================
+// v0.8.10b - STILL DISEASE ENGINE
+// ==========================================
+const STILL_ILAR_REQUIRED = [
+  'ilarAge', 'ilarArthritis', 'ilarDuration',
+  'ilarFever', 'ilarDailyFever', 'ilarOtherCausesExcluded'
+];
+const STILL_ILAR_FEATURES = [
+  'ilarRash', 'ilarLymphNodes', 'ilarOrganomegaly', 'ilarSerositis'
+];
+const STILL_ILAR_EXCLUSIONS = [
+  'ilarPsoriasis', 'ilarHlaB27', 'ilarSpondyloarthritis', 'ilarRF'
+];
+const STILL_MAS_FEATURES = [
+  'masPlatelets', 'masAST', 'masTriglycerides', 'masFibrinogen'
+];
+const STILL_RED_FLAGS = [
+  ['redFerritin', 'Ferritin tăng nhanh'],
+  ['redCytopenia', 'Giảm các dòng tế bào máu'],
+  ['redCoagulation', 'Rối loạn đông máu hoặc xuất huyết'],
+  ['redLiver', 'Tổn thương gan tiến triển'],
+  ['redNeurologic', 'Rối loạn thần kinh'],
+  ['redShock', 'Sốc hoặc suy đa cơ quan'],
+  ['redLung', 'Suy hô hấp hoặc giảm oxy máu'],
+  ['redMAS', 'Nghi MAS/HLH trên lâm sàng']
+];
+
+function dxStillNot(value) {
+  return value === true ? false : value === false ? true : null;
+}
+
+function dxStillIlar(v) {
+  const required = STILL_ILAR_REQUIRED.map(id => v[id]);
+  const features = STILL_ILAR_FEATURES.map(id => v[id]);
+  const exclusions = STILL_ILAR_EXCLUSIONS.map(id => v[id]);
+  const status = dxAnd(
+    ...required,
+    dxAtLeast(features, 1),
+    ...exclusions.map(dxStillNot)
+  );
+  return {
+    status,
+    featureCount: features.filter(x => x === true).length,
+    exclusionCount: exclusions.filter(x => x === true).length
+  };
+}
+
+function dxStillMAS(v) {
+  const features = STILL_MAS_FEATURES.map(id => v[id]);
+  const confirmed = features.filter(x => x === true).length;
+  const unknown = features.filter(x => x !== true && x !== false).length;
+  const status = dxAnd(
+    v.masContext,
+    v.masFever,
+    v.masFerritin,
+    v.masAttribution,
+    dxAtLeast(features, 2)
+  );
+  return {
+    status,
+    confirmed,
+    unknown,
+    possible: confirmed + unknown
+  };
+}
+
+function dxStillStatus(value) {
+  if (value === true) return 'Đạt tiêu chuẩn phân loại';
+  if (value === false) return 'Không đạt tiêu chuẩn phân loại';
+  return 'Chưa đủ dữ liệu kết luận';
+}
+
+function dxStillFeatureStatus(value) {
+  if (value === true) return 'Có';
+  if (value === false) return 'Không';
+  return 'Chưa rõ';
+}
+// ==========================================
+// 24. BỆNH STILL Ở TRẺ EM VÀ THIẾU NIÊN
+// ILAR / EULAR-PReS 2024 / MAS 2016
+// ==========================================
+DATA_CHAN_DOAN.push({
+  id: 'still-disease',
+  title: 'Bệnh Still ở trẻ em và thiếu niên',
+  subtitle: 'ILAR sJIA, định hướng EULAR/PReS 2024 và MAS 2016',
+  categories: ['immunology', 'hematology', 'picu'],
+  keywords: 'still sjia sojia aosd systemic juvenile idiopathic arthritis viem khop thieu nien tu phat the he thong mas hlh ferritin il1 il6 il18',
+  scope: 'Đối chiếu tiêu chuẩn phân loại sJIA, nhận diện đặc điểm bệnh Still và đánh giá tiêu chuẩn MAS ở trẻ em và thiếu niên.',
+  note: 'Công cụ hỗ trợ đối chiếu tiêu chuẩn, không xác nhận hoặc loại trừ chẩn đoán. ILAR, EULAR/PReS và MAS được đánh giá độc lập. Không chờ đủ tiêu chuẩn phân loại mới đánh giá và xử trí bệnh nhân nghi MAS hoặc suy cơ quan.',
+  quality: {
+    development: 'implemented',
+    evidence: 'preliminary',
+    software: 'pending',
+    clinical: 'unvalidated'
+  },
+  sections: [
+    // ILAR - ĐIỀU KIỆN CHUNG
+    dxSection('1. ILAR - Điều kiện phân loại JIA', [
+      dxYesNo('ilarAge', 'Khởi phát trước 16 tuổi'),
+      dxYesNo('ilarArthritis', 'Viêm ít nhất một khớp',
+        'Có bằng chứng viêm khớp thực sự, không chỉ đau khớp.'),
+      dxYesNo('ilarDuration', 'Viêm khớp kéo dài ít nhất 6 tuần'),
+      dxYesNo('ilarOtherCausesExcluded', 'Đã loại trừ các nguyên nhân viêm khớp khác',
+        'Đánh giá nhiễm khuẩn, bệnh ác tính, bệnh tự miễn và các bệnh lý khác phù hợp bệnh cảnh.')
+    ]),
+    dxSection('2. ILAR - Đặc điểm sốt', [
+      dxYesNo('ilarFever', 'Sốt kéo dài ít nhất 2 tuần',
+        'Xuất hiện cùng hoặc trước viêm khớp.'),
+      dxYesNo('ilarDailyFever', 'Sốt kiểu quotidian được ghi nhận ít nhất 3 ngày',
+        'Sốt xuất hiện hằng ngày theo bệnh cảnh phù hợp.')
+    ]),
+    dxSection('3. ILAR - Tiêu chí phối hợp', [
+      dxYesNo('ilarRash', 'Ban đỏ thoáng qua',
+        'Ban thường xuất hiện hoặc rõ hơn trong cơn sốt.'),
+      dxYesNo('ilarLymphNodes', 'Hạch to toàn thể'),
+      dxYesNo('ilarOrganomegaly', 'Gan to hoặc lách to'),
+      dxYesNo('ilarSerositis', 'Viêm thanh mạc',
+        'Ví dụ viêm màng ngoài tim, màng phổi hoặc phúc mạc.')
+    ]),
+    dxSection('4. ILAR - Các điều kiện loại trừ', [
+      dxYesNo('ilarPsoriasis', 'Vảy nến ở bệnh nhân hoặc người thân bậc một'),
+      dxYesNo('ilarHlaB27', 'Trẻ nam HLA-B27 dương tính, viêm khớp khởi phát sau sinh nhật 6 tuổi'),
+      dxYesNo('ilarSpondyloarthritis', 'Bệnh hoặc tiền sử gia đình thuộc nhóm viêm cột sống',
+        'Viêm cột sống dính khớp, viêm khớp liên quan điểm bám gân, viêm khớp cùng chậu liên quan bệnh viêm ruột, viêm khớp phản ứng hoặc viêm màng bồ đào trước cấp ở bệnh nhân hay người thân bậc một.'),
+      dxYesNo('ilarRF', 'IgM RF dương tính ít nhất 2 lần',
+        'Hai lần xét nghiệm cách nhau ít nhất 3 tháng.')
+    ]),
+    // EULAR/PReS 2024
+    dxSection('5. EULAR/PReS 2024 - Đặc điểm gợi ý bệnh Still', [
+      dxYesNo('stillFever', 'Sốt vọt cao từ 39°C trong ít nhất 7 ngày',
+        'Kiểu sốt điển hình, không phải điều kiện bắt buộc độc lập để chẩn đoán.'),
+      dxYesNo('stillRash', 'Ban da thoáng qua',
+        'Thường trùng với cơn sốt, màu hồng cá hồi, ưu thế thân mình. Có thể có dạng ban khác.'),
+      dxYesNo('stillArthralgia', 'Đau khớp hoặc đau cơ'),
+      dxYesNo('stillArthritis', 'Viêm khớp',
+        'Hỗ trợ chẩn đoán nhưng không bắt buộc theo EULAR/PReS 2024.'),
+      dxYesNo('stillInflammation', 'Phản ứng viêm hệ thống rõ',
+        'Ví dụ tăng CRP, ESR, ferritin hoặc tăng bạch cầu trung tính trong bệnh cảnh phù hợp.')
+    ]),
+    dxSection('6. Các dấu ấn hỗ trợ', [
+      dxYesNo('stillIL18', 'IL-18 huyết thanh tăng rõ',
+        'Dấu ấn hỗ trợ nếu có xét nghiệm phù hợp; chưa có ngưỡng chung được xác nhận.'),
+      dxYesNo('stillS100', 'Protein S100 huyết thanh tăng rõ',
+        'Ví dụ S100A8/A9 hoặc S100A12; không sử dụng độc lập để xác nhận bệnh.')
+    ]),
+    dxSection('7. Rà soát chẩn đoán phân biệt', [
+      dxYesNo('stillInfectionExcluded', 'Đã đánh giá và loại trừ hợp lý nhiễm trùng'),
+      dxYesNo('stillMalignancyExcluded', 'Đã đánh giá và loại trừ hợp lý bệnh ác tính'),
+      dxYesNo('stillImmuneExcluded', 'Đã đánh giá các bệnh miễn dịch khác',
+        'Lupus, Kawasaki, MIS-C và các bệnh viêm hệ thống khác.'),
+      dxYesNo('stillGeneticReviewed', 'Đã xem xét bệnh tự viêm đơn gene khi phù hợp')
+    ]),
+    // MAS 2016
+    dxSection('8. MAS 2016 - Điều kiện áp dụng', [
+      dxYesNo('masContext', 'Đã mắc hoặc đang nghi mắc sJIA/Still',
+        'Không yêu cầu phải đạt tiêu chuẩn ILAR trước khi đánh giá MAS.'),
+      dxYesNo('masFever', 'Bệnh nhân đang sốt'),
+      dxYesNo('masAttribution', 'Các bất thường xét nghiệm không được giải thích tốt hơn bởi nguyên nhân khác',
+        'Cần đánh giá nhiễm trùng, bệnh ác tính, độc tính thuốc và các nguyên nhân phối hợp.')
+    ]),
+    dxSection('9. MAS 2016 - Ferritin bắt buộc', [
+      dxYesNo('masFerritin', 'Ferritin trên 684 ng/mL',
+        '684 ng/mL chính xác không đạt điều kiện này. Ng/mL tương đương µg/L.')
+    ]),
+    dxSection('10. MAS 2016 - Bốn tiêu chí xét nghiệm', [
+      dxYesNo('masPlatelets', 'Tiểu cầu ≤181 G/L',
+        'Tương đương ≤181.000 tế bào/µL.'),
+      dxYesNo('masAST', 'AST trên 48 U/L'),
+      dxYesNo('masTriglycerides', 'Triglyceride trên 156 mg/dL',
+        'Tương đương khoảng 1,76 mmol/L. Ưu tiên đối chiếu ngưỡng gốc, tránh sai số do làm tròn.'),
+      dxYesNo('masFibrinogen', 'Fibrinogen ≤360 mg/dL',
+        'Tương đương ≤3,6 g/L.')
+    ]),
+    // CẢNH BÁO ĐỘC LẬP
+    dxSection('11. Dấu hiệu cảnh báo MAS và suy cơ quan', [
+      dxYesNo('redFerritin', 'Ferritin tăng nhanh theo thời gian'),
+      dxYesNo('redCytopenia', 'Tiểu cầu hoặc các dòng tế bào máu giảm tiến triển'),
+      dxYesNo('redCoagulation', 'Fibrinogen giảm, rối loạn đông máu hoặc xuất huyết'),
+      dxYesNo('redLiver', 'Tổn thương gan tiến triển'),
+      dxYesNo('redNeurologic', 'Co giật, giảm tri giác hoặc rối loạn thần kinh mới'),
+      dxYesNo('redShock', 'Sốc hoặc suy đa cơ quan'),
+      dxYesNo('redLung', 'Suy hô hấp hoặc giảm oxy máu'),
+      dxYesNo('redMAS', 'Nghi MAS/HLH trên lâm sàng',
+        'Kể cả khi chưa đạt đầy đủ tiêu chuẩn MAS 2016.')
+    ])
+  ],
+  calculate(v) {
+    const ilar = dxStillIlar(v);
+    const mas = dxStillMAS(v);
+    const warnings = STILL_RED_FLAGS
+      .filter(([id]) => v[id] === true)
+      .map(([, label]) => label);
+    const differential = [
+      ['stillInfectionExcluded', 'Nhiễm trùng'],
+      ['stillMalignancyExcluded', 'Bệnh ác tính'],
+      ['stillImmuneExcluded', 'Bệnh miễn dịch khác'],
+      ['stillGeneticReviewed', 'Bệnh tự viêm đơn gene']
+    ];
+    const pending = differential
+      .filter(([id]) => v[id] !== true)
+      .map(([, label]) => label);
+    const lines = [
+      'ILAR - sJIA: ' + dxStillStatus(ilar.status),
+      'Tiêu chí phối hợp: ' + ilar.featureCount + '/4',
+      'Điều kiện loại trừ hiện diện: ' + ilar.exclusionCount + '/4',
+      '',
+      'EULAR/PReS 2024 - Đặc điểm hỗ trợ:',
+      'Sốt điển hình: ' + dxStillFeatureStatus(v.stillFever),
+      'Ban da: ' + dxStillFeatureStatus(v.stillRash),
+      'Đau khớp hoặc đau cơ: ' + dxStillFeatureStatus(v.stillArthralgia),
+      'Viêm khớp: ' + dxStillFeatureStatus(v.stillArthritis),
+      'Phản ứng viêm: ' + dxStillFeatureStatus(v.stillInflammation),
+      'IL-18 tăng: ' + dxStillFeatureStatus(v.stillIL18),
+      'S100 tăng: ' + dxStillFeatureStatus(v.stillS100),
+      'Không bắt buộc có viêm khớp để chẩn đoán Still.',
+      'Không có tổng điểm hoặc ngưỡng chẩn đoán EULAR/PReS tự tạo.',
+      '',
+      'Chẩn đoán phân biệt cần rà soát thêm: ' +
+        (pending.length ? pending.join('; ') : 'Đã ghi nhận đánh giá tất cả nhóm'),
+      '',
+      'MAS 2016: ' + dxStillStatus(mas.status),
+      'Ferritin >684 ng/mL: ' + dxStillFeatureStatus(v.masFerritin),
+      'Tiêu chí xét nghiệm phối hợp: ' + mas.confirmed + '/4',
+      'Khoảng tiêu chí khả dĩ: ' + mas.confirmed + '-' + mas.possible,
+      'Tiêu chí xét nghiệm chưa rõ: ' + mas.unknown,
+      '',
+      'Không đạt MAS 2016 không loại trừ MAS sớm hoặc MAS có biểu hiện bị thay đổi bởi điều trị.'
+    ];
+    if (mas.status === true) {
+      lines.push('', 'CẢNH BÁO: Đạt tiêu chuẩn phân loại MAS 2016.');
+      if (warnings.length) lines.push(warnings.join('; '));
+      lines.push('Cần đánh giá và xử trí chuyên khoa khẩn cấp.');
+      return dxResult('Đạt tiêu chuẩn MAS 2016', lines.join('\n'), 'danger');
+    }
+    if (warnings.length) {
+      lines.push('', 'CẢNH BÁO: ' + warnings.join('; '));
+      lines.push('Không chờ đủ tiêu chuẩn MAS hoặc ILAR mới đánh giá và xử trí.');
+      return dxResult('Cảnh báo MAS hoặc tổn thương cơ quan', lines.join('\n'), 'danger');
+    }
+    if (v.masContext === true && v.masFever === true &&
+    v.masFerritin === true && mas.status === null) {
+  lines.push('', 'Cần bổ sung dữ liệu và đánh giá sớm nguy cơ MAS.');
+  return dxResult('Chưa đủ dữ liệu đánh giá MAS', lines.join('\n'), 'warn');
+}
+if (ilar.status === true) {
+  return dxResult('Đạt tiêu chuẩn phân loại ILAR - sJIA', lines.join('\n'), 'ok');
+}
+    if (v.stillFever === true && v.stillInflammation === true &&
+        [v.stillRash, v.stillArthralgia, v.stillArthritis]
+          .some(value => value === true)) {
+      return dxResult('Có đặc điểm gợi ý bệnh Still', lines.join('\n'), 'warn');
+    }
+    return dxResult(
+      ilar.status === false
+        ? 'Không đạt ILAR - vẫn cần đánh giá bệnh Still'
+        : 'Chưa đủ dữ liệu phân loại Still',
+      lines.join('\n'), 'warn'
+    );
+  },
+  references: [
+    dxRef(
+      'Petty RE et al. International League of Associations for Rheumatology classification of juvenile idiopathic arthritis: second revision, Edmonton, 2001.',
+      'https://pubmed.ncbi.nlm.nih.gov/14760812/'
+    ),
+    dxRef(
+      'EULAR/PReS recommendations for the diagnosis and management of Still disease, comprising systemic juvenile idiopathic arthritis and adult-onset Still disease. 2024.',
+      'https://doi.org/10.1136/ard-2024-225851'
+    ),
+    dxRef(
+      'Ravelli A et al. 2016 Classification Criteria for Macrophage Activation Syndrome Complicating Systemic Juvenile Idiopathic Arthritis.',
+      'https://doi.org/10.1002/art.39332'
+    )
+  ]
+});
+
+// KẾT THÚC v0.8.10b - STILL DISEASE

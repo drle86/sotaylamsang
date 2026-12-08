@@ -37,67 +37,8 @@ function scoreFormat(value) {
 // ==========================================
 
 function renderScoreReferences(item) {
-
-  const refs = item.references ||
-    (item.source ? [
-      { text: item.source }
-    ] : []);
-
-  return `
-
-    <div class="ref-note"
-         style="font-size:12px;line-height:1.6">
-
-      ${item.scope ? `
-        <strong>Phạm vi áp dụng</strong>
-        <div>${scoreEscape(item.scope)}</div>
-      ` : ''}
-
-      ${item.note ? `
-        <br>
-        <strong>Lưu ý lâm sàng</strong>
-        <div>${scoreEscape(item.note)}</div>
-      ` : ''}
-
-      <br>
-
-      <strong>Tài liệu tham khảo</strong>
-
-      ${refs.map((ref, i) => `
-
-        <div style="margin-top:6px">
-
-          ${i + 1}. ${scoreEscape(ref.text)}
-
-          ${ref.url &&
-            /^https:\/\//i.test(ref.url) ? `
-
-            <br>
-
-            <a href="${scoreEscape(ref.url)}"
-               target="_blank"
-               rel="noopener noreferrer"
-               style="color:var(--primary)">
-              Xem tài liệu gốc ↗
-            </a>
-
-          ` : ''}
-
-        </div>
-
-      `).join('')}
-
-      <br>
-
-      Công cụ hỗ trợ đánh giá;
-      không thay thế nhận định lâm sàng.
-
-    </div>
-
-  `;
-
+  return renderItemQuality('bangdiem', item) + renderItemReferences(item);
 }
-
 
 // ==========================================
 // HIỂN THỊ BẢNG ĐIỂM
@@ -387,10 +328,9 @@ function updateScoreV6(item, fields) {
         Chưa đủ thông số
       </div>
 
-      <div class="res-detail"
-     style="white-space:pre-line">
-  ${scoreEscape(result.detail || '')}
-</div>
+      <div class="res-detail">
+        Nhập đầy đủ thông số bắt buộc để tính kết quả.
+      </div>
 
     `;
 
@@ -439,7 +379,7 @@ function updateScoreV6(item, fields) {
         ${scoreEscape(result.title)}
       </div>
 
-      <div class="res-detail">
+      <div class="res-detail" style="white-space:pre-line">
         ${scoreEscape(result.detail || '')}
       </div>
 
@@ -452,7 +392,7 @@ function updateScoreV6(item, fields) {
 
   'SỔ TAY LÂM SÀNG v' + APP_VERSION,
 
-  'Bản phát triển - chưa kiểm định lâm sàng.',
+  ...qualityLines('bangdiem', item),
 
   'Thời điểm đánh giá: ' +
     new Date().toLocaleString('vi-VN'),
@@ -475,7 +415,7 @@ function updateScoreV6(item, fields) {
 
   'Tài liệu tham khảo:',
 
-  ...(item.references || [])
+  ...getItemReferences(item)
     .map(ref => [
       ref.text,
       ref.url || ''

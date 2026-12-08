@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 
-const ctx = vm.createContext({ console });
+const ctx = vm.createContext({ console, URL });
 
 const files = [
 
@@ -17,7 +17,11 @@ const files = [
   'score-engine.js',
   'diagnosis-engine.js',
   'data-chandoan.js',
+  'protocol-schema.js',
+  'protocol-validator.js',
+  'protocol-catalog.js',
   'data-phacdo.js',
+  'protocol-engine.js',
   'data-tinhlieu.js'
 
 ];
@@ -4626,6 +4630,825 @@ test('PEWS vital sign boundaries', () => {
 
 // KẾT THÚC TEST v0.7.5.3f
 
+// v0.7.5.4 - Kiểm thử chất lượng và giao diện
+{
+  test('Score engine empty input safety', () => {
+    const elements = {scoreV6Result:{}, scoreV6Copy:{}, score_x:{value:''}};
+    const ui = vm.createContext({console, document:{getElementById:id=>elements[id]}});
+    vm.runInContext(fs.readFileSync('score-engine.js','utf8'),ui);
+    vm.runInContext(`updateScoreV6({}, [{id:'x',label:'Test'}])`,ui);
+    assert.match(elements.scoreV6Result.innerHTML,/Chưa đủ thông số/);
+    assert.equal(elements.scoreV6Copy.disabled,true);
+  });
+  
+  test('Quality metadata all items', () => {
+
+    for (const list of lists) {
+
+      for (const item of run(list)) {
+
+        assert.ok(item.quality, item.id);
+
+        const q = run('getItemQuality')('', item);
+
+        assert.equal(
+          q.clinical,
+          'unvalidated',
+          item.id
+        );
+
+        // Phác đồ sử dụng cấu trúc v0.8
+
+        if (list === 'DATA_PHAC_DO') {
+
+          const expected = run('ptHasContent')(item)
+            ? 'implemented'
+            : 'planned';
+
+          assert.equal(
+            item.quality.development,
+            expected,
+            item.id
+          );
+
+          assert.equal(
+            q.development,
+            expected,
+            item.id
+          );
+
+          if (expected === 'planned') {
+
+            assert.equal(
+              q.software,
+              'pending',
+              item.id
+            );
+
+          }
+
+        } else {
+
+          // Giữ nguyên kiểm thử các tab cũ
+
+          assert.equal(
+            q.development,
+            item.planned
+              ? 'planned'
+              : 'implemented',
+            item.id
+          );
+
+          if (item.planned) {
+
+            assert.equal(
+              q.software,
+              'pending',
+              item.id
+            );
+
+          }
+
+        }
+
+      }
+
+    }
+
+  });
+
+  test('Quality cannot claim clinical validation', () => {
+    assert.equal(run('getItemQuality')('',{quality:{clinical:'validated'}}).clinical,'unvalidated');
+  });
+  test('References legacy fallback', () => {
+    const r=run('getItemReferences')({source:'Nguồn cũ'});
+    assert.equal(r[0].text,'Nguồn cũ');
+  });
+  test('References URL safety and distinct sections', () => {
+    const a={text:'Nguồn',url:'https://example.org/',section:'A'};
+    const r=run('getItemReferences')({references:[a,a,{...a,section:'B'},{text:'Unsafe',url:'javascript:alert(1)'}]});
+    assert.equal(r.length,3);
+    assert.equal(r[2].url,'');
+  });
+  test('Quality and reference rendering', () => {
+    const item={source:'<script>x</script>',quality:{software:'partial'}};
+    const html=run('renderItemQuality')('bangdiem',item)+run('renderItemReferences')(item);
+    assert.match(html,/Chưa kiểm định lâm sàng/);
+    assert.match(html,/&lt;script&gt;/);
+    assert.doesNotMatch(html,/<script>/);
+  });
+  test('Quality detail for score and diagnosis', () => {
+    for (const [list,fn] of [['DATA_BANG_DIEM','renderScoreReferences'],['DATA_CHAN_DOAN','renderDxReferences']]) {
+      for (const item of run(list)) assert.match(run(fn)(item),/Trạng thái nội dung/);
+    }
+  });
+  test('Four tabs and all detail views smoke test', () => {
+    
+const nodes = new Map();
+
+const element = id => {
+
+  if (!nodes.has(id)) {
+
+    nodes.set(id, {
+
+      value: '',
+      innerHTML: '',
+      style: {},
+
+      classList: {
+
+        toggle() {},
+        remove() {},
+        contains() {
+          return false;
+        }
+
+      },
+
+      setAttribute() {},
+
+      addEventListener() {},
+
+      querySelectorAll() {
+        return [];
+      },
+
+      // Hỗ trợ liên kết Phác đồ - Chẩn đoán
+
+      insertAdjacentHTML(position, html) {
+
+        if (position === 'beforeend') {
+
+          this.innerHTML += String(html);
+
+        } else if (position === 'afterbegin') {
+
+          this.innerHTML =
+            String(html) + this.innerHTML;
+
+        } else {
+
+          throw new Error(
+            'Unsupported position: ' + position
+          );
+
+        }
+
+      }
+
+    });
+
+  }
+
+  return nodes.get(id);
+
+};
+
+    const errors=[];
+    const ui=vm.createContext({URL,console:{...console,error:e=>errors.push(e)},
+      document:{getElementById:element,querySelectorAll:()=>[],querySelector:()=>null},
+      navigator:{},window:{scrollTo(){}},localStorage:{getItem:()=>null,setItem(){}}});
+    for(const f of files) vm.runInContext(fs.readFileSync(f,'utf8'),ui,{filename:f});
+    const html=fs.readFileSync('index.html','utf8');
+    const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    vm.runInContext(script,ui);
+    for(const [project,list] of [['bangdiem','DATA_BANG_DIEM'],['chandoan','DATA_CHAN_DOAN'],['phacdo','DATA_PHAC_DO'],['tinhlieu','DATA_TINH_LIEU']]) {
+      vm.runInContext(`switchProject(${JSON.stringify(project)})`,ui);
+      const items=vm.runInContext(list,ui);
+      
+      // Kiểm tra trạng thái danh sách
+      // theo dữ liệu thực tế của từng tab
+
+      const listHtml =
+        element('appMain').innerHTML;
+
+      const hasImplemented = items.some(item =>
+
+        vm.runInContext(
+          'getItemQuality',
+          ui
+        )(project, item).development === 'implemented'
+
+      );
+
+      const hasPlanned = items.some(item =>
+
+        vm.runInContext(
+          'getItemQuality',
+          ui
+        )(project, item).development === 'planned'
+
+      );
+
+      if (hasImplemented) {
+
+  const implementedLabel = vm.runInContext(
+    'QUALITY_LABELS.development.implemented',
+    ui
+  );
+
+  assert.ok(
+    typeof implementedLabel === 'string' &&
+    implementedLabel.length > 0,
+    project + ': Thiếu nhãn trạng thái implemented'
+  );
+
+  assert.ok(
+    listHtml.includes(implementedLabel),
+    project + ': Thiếu nhãn ' + implementedLabel
+  );
+
+}
+
+      if (hasPlanned) {
+
+  const plannedLabel = vm.runInContext(
+    'QUALITY_LABELS.development.planned',
+    ui
+  );
+
+  assert.ok(
+    typeof plannedLabel === 'string' &&
+    plannedLabel.length > 0,
+    project + ': Thiếu nhãn trạng thái planned'
+  );
+
+  assert.ok(
+    listHtml.includes(plannedLabel),
+    project + ': Thiếu nhãn ' + plannedLabel
+  );
+
+}
+
+      assert.ok(
+        hasImplemented || hasPlanned,
+        project + ': Không có trạng thái nội dung hợp lệ'
+      );
+
+      for(const item of items) {
+        vm.runInContext(`openItem(${JSON.stringify(item.id)})`,ui);
+        const detailHtml = element('appMain').innerHTML;
+
+if (project === 'phacdo') {
+  const report = vm.runInContext('ptValidateArticle', ui)(item);
+  assert.ok(report.valid, item.id + ': ' + report.errors.join('; '));
+}
+
+assert.match(detailHtml, /Trạng thái nội dung/,
+  item.id + ': Thiếu trạng thái nội dung');
+
+assert.match(detailHtml, /Chưa kiểm định lâm sàng/,
+  item.id + ': Thiếu trạng thái kiểm định lâm sàng');
+        vm.runInContext('goBack()',ui);
+      }
+    }
+    assert.equal(errors.length,0,errors.map(String).join('; '));
+  });
+  test('Release version and cache match', () => {
+
+  const config = fs.readFileSync(
+    'config.js', 'utf8'
+  );
+
+  const sw = fs.readFileSync(
+    'sw.js', 'utf8'
+  );
+
+    const versionMatch = config.match(
+    /const\s+APP_VERSION\s*=\s*['"](\d+\.\d+\.\d+(?:\.\d+)?[a-z]?)['"]/
+  );
+
+  assert.ok(
+    versionMatch,
+    'APP_VERSION not found'
+  );
+
+  const cacheMatch = sw.match(
+    /const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/
+  );
+
+  assert.ok(
+    cacheMatch,
+    'CACHE_NAME not found'
+  );
+
+  const version = versionMatch[1];
+
+  const expectedCache =
+    'lam-sang-v' + version.replace(/\./g, '-');
+
+  assert.equal(
+    cacheMatch[1],
+    expectedCache,
+    'APP_VERSION and CACHE_NAME mismatch'
+  );
+
+});
+}
+
+// ==========================================
+// v0.7.5.5d - KIỂM THỬ PWA
+// ==========================================
+
+{
+  const html = fs.readFileSync(
+    'index.html', 'utf8'
+  );
+
+  const sw = fs.readFileSync(
+    'sw.js', 'utf8'
+  );
+
+  const manifest = JSON.parse(
+    fs.readFileSync(
+      'manifest.webmanifest', 'utf8'
+    )
+  );
+
+  // 1. Kiểm tra thông tin Manifest
+
+  test('PWA manifest metadata', () => {
+    assert.equal(
+      manifest.name,
+      'Sổ Tay Lâm Sàng'
+    );
+    assert.equal(manifest.display, 'standalone');
+    assert.equal(manifest.lang, 'vi-VN');
+  });
+
+  // 2. Kiểm tra phạm vi ứng dụng
+
+  test('PWA manifest scope', () => {
+    assert.equal(manifest.start_url, './');
+    assert.equal(manifest.scope, './');
+  });
+
+  // 3. Kiểm tra liên kết Manifest
+
+  test('PWA manifest linked', () => {
+    assert.match(
+      html,
+      /href=["']\.\/manifest\.webmanifest["']/
+    );
+  });
+
+  // 4. Kiểm tra hỗ trợ vùng an toàn iPhone
+
+  test('PWA iPhone safe area', () => {
+    assert.match(html, /viewport-fit=cover/);
+    assert.match(html, /safe-area-inset-top/);
+    assert.match(html, /safe-area-inset-bottom/);
+  });
+
+  // 5. Kiểm tra trạng thái PWA
+
+  test('PWA status container', () => {
+    assert.match(html, /id=["']pwaStatus["']/);
+    assert.match(html, /navigator\.onLine/);
+  });
+
+  // 6. Kiểm tra sự kiện kết nối
+
+  test('PWA connectivity events', () => {
+    assert.match(
+      html,
+      /addEventListener\(['"]online['"]/
+    );
+    assert.match(
+      html,
+      /addEventListener\(['"]offline['"]/
+    );
+  });
+
+  // 7. Kiểm tra danh sách file offline
+
+  test('PWA precache assets', () => {
+    const assets = [
+      'index.html',
+      'config.js',
+      'score-engine.js',
+      'diagnosis-engine.js',
+      'data-bangdiem.js',
+      'data-chandoan.js',
+      'protocol-schema.js',
+      'protocol-validator.js',
+      'protocol-catalog.js',
+      'data-phacdo.js',
+      'protocol-engine.js',
+      'data-tinhlieu.js',
+      'manifest.webmanifest'
+    ];
+
+    for (const file of assets) {
+      assert.ok(
+        fs.existsSync(file),
+        'Missing file: ' + file
+      );
+
+      assert.ok(
+        sw.includes("'./" + file + "'") ||
+        sw.includes('"./' + file + '"'),
+        'Missing cache asset: ' + file
+      );
+    }
+  });
+
+  // 8. Không ép kích hoạt phiên bản mới
+
+  test('PWA safe update lifecycle', () => {
+    const code = sw.replace(
+      /^\s*\/\/.*$/gm, ''
+    );
+
+    assert.doesNotMatch(
+      code,
+      /\bskipWaiting\s*\(/
+    );
+
+    assert.doesNotMatch(
+      code,
+      /clients\.claim\s*\(/
+    );
+  });
+}
+
+// KẾT THÚC TEST v0.7.5.5d
+// ==========================================
+// v0.8.10a - SLE CLINICAL TESTS
+// ==========================================
+test('SLE diagnosis registration', () => {
+  const item = run("DATA_CHAN_DOAN.find(x => x.id === 'sle')");
+  assert.ok(item);
+  assert.equal(typeof item.calculate, 'function');
+  assert.ok(item.categories.includes('immunology'));
+});
+
+test('SLE EULAR exact threshold 10', () => {
+  const r = run('dxSleEular({euANA:true,euJoint:true,euProteinuria:true})');
+  assert.equal(r.score, 10);
+  assert.equal(r.status, true);
+});
+
+test('SLE EULAR maximum score 51', () => {
+  const r = run(`(() => {
+    const v = {euANA:true};
+    SLE_EULAR_DOMAINS.flat().forEach(([id]) => v[id] = true);
+    return dxSleEular(v);
+  })()`);
+  assert.equal(r.score, 51);
+  assert.equal(r.status, true);
+});
+
+test('SLE EULAR highest score per domain', () => {
+  const r = run(`dxSleEular({
+    euANA:true,euLeukopenia:true,
+    euThrombocytopenia:true,euHemolysis:true
+  })`);
+  assert.equal(r.score, 4);
+});
+
+test('SLE EULAR renal domain not cumulative', () => {
+  const r = run(`dxSleEular({
+    euANA:true,euProteinuria:true,
+    euRenalII_V:true,euRenalIII_IV:true
+  })`);
+  assert.equal(r.score, 10);
+  assert.equal(r.status, true);
+});
+
+test('SLE EULAR ANA negative blocks classification', () => {
+  const r = run('dxSleEular({euANA:false,euRenalIII_IV:true})');
+  assert.equal(r.status, false);
+});
+
+test('SLE EULAR unknown ANA remains unknown', () => {
+  const r = run('dxSleEular({euRenalIII_IV:true})');
+  assert.equal(r.status, null);
+});
+
+test('SLE EULAR immune criteria alone insufficient', () => {
+  const r = run(`(() => {
+    const v = {euANA:true};
+    SLE_EULAR_DOMAINS.flat().forEach(([id]) => v[id] = false);
+    v.euSpecificAntibody = true;
+    v.euLowBothComplement = true;
+    v.euAPL = true;
+    return dxSleEular(v);
+  })()`);
+  assert.equal(r.score, 12);
+  assert.equal(r.status, false);
+});
+
+test('SLE EULAR nine points insufficient', () => {
+  const r = run(`(() => {
+    const v = {euANA:true};
+    SLE_EULAR_DOMAINS.flat().forEach(([id]) => v[id] = false);
+    v.euJoint = true;
+    v.euLeukopenia = true;
+    return dxSleEular(v);
+  })()`);
+  assert.equal(r.score, 9);
+  assert.equal(r.status, false);
+});
+
+test('SLE EULAR complement not cumulative', () => {
+  const r = run(`dxSleEular({
+    euANA:true,euLowOneComplement:true,
+    euLowBothComplement:true
+  })`);
+  assert.equal(r.score, 4);
+});
+
+test('SLE SLICC standard four criteria', () => {
+  const r = run(`dxSleSlicc({
+    slSynovitis:true,slUlcer:true,
+    slANA:true,slSm:true
+  })`);
+  assert.equal(r.total, 4);
+  assert.equal(r.clinicalCount, 2);
+  assert.equal(r.immuneCount, 2);
+  assert.equal(r.status, true);
+});
+
+test('SLE SLICC four clinical criteria insufficient', () => {
+  const r = run(`(() => {
+    const v = {slBiopsy:false};
+    [...SLE_SLICC_CLINICAL,...SLE_SLICC_IMMUNE]
+      .forEach(id => v[id] = false);
+    SLE_SLICC_CLINICAL.slice(0,4)
+      .forEach(id => v[id] = true);
+    return dxSleSlicc(v);
+  })()`);
+  assert.equal(r.total, 4);
+  assert.equal(r.status, false);
+});
+
+test('SLE SLICC renal biopsy with ANA', () => {
+  const r = run('dxSleSlicc({slBiopsy:true,slANA:true})');
+  assert.equal(r.biopsy, true);
+  assert.equal(r.status, true);
+});
+
+test('SLE SLICC renal biopsy with dsDNA', () => {
+  const r = run(`dxSleSlicc({
+    slBiopsy:true,slANA:false,slDsDNA:true
+  })`);
+  assert.equal(r.status, true);
+});
+
+test('SLE SLICC renal biopsy without antibody confirmation', () => {
+  const r = run(`dxSleSlicc({
+    slBiopsy:true,slANA:false,slDsDNA:false
+  })`);
+  assert.equal(r.biopsy, false);
+});
+
+test('SLE empty input remains uncertain', () => {
+  assert.equal(run('dxSleEular({}).status'), null);
+  assert.equal(run('dxSleSlicc({}).status'), null);
+});
+
+test('SLE Coombs and hemolysis conflict', () => {
+  const r = run(`DATA_CHAN_DOAN.find(x => x.id === 'sle')
+    .calculate({slCoombs:true,slHemolysis:true})`);
+  assert.equal(r.level, 'warn');
+  assert.match(r.title, /chưa nhất quán/);
+});
+
+test('SLE severe organ warning independent of criteria', () => {
+  const r = run(`DATA_CHAN_DOAN.find(x => x.id === 'sle')
+    .calculate({severeRenal:true})`);
+  assert.equal(r.level, 'danger');
+});
+
+test('SLE MAS warning', () => {
+  const r = run(`DATA_CHAN_DOAN.find(x => x.id === 'sle')
+    .calculate({suspectedMAS:true})`);
+  assert.equal(r.level, 'danger');
+});
+
+test('SLE protocol diagnosis ID integration', () => {
+  const article = run("ptFindArticle('phacdo-sle')");
+  assert.ok(article);
+  assert.equal(article.diagnosisId, 'sle');
+});
+// ==========================================
+// v0.8.10b - STILL DISEASE CLINICAL TESTS
+// ==========================================
+test('Still diagnosis registration', () => {
+  const item = run("DATA_CHAN_DOAN.find(x => x.id === 'still-disease')");
+  assert.ok(item);
+  assert.equal(typeof item.calculate, 'function');
+  assert.ok(item.categories.includes('immunology'));
+});
+
+test('Still ILAR complete criteria', () => {
+  const r = run(`(() => {
+    const v = {};
+    STILL_ILAR_REQUIRED.forEach(id => v[id] = true);
+    STILL_ILAR_EXCLUSIONS.forEach(id => v[id] = false);
+    v.ilarRash = true;
+    return dxStillIlar(v);
+  })()`);
+  assert.equal(r.status, true);
+  assert.equal(r.featureCount, 1);
+});
+
+test('Still ILAR age exclusion', () => {
+  const r = run('dxStillIlar({ilarAge:false})');
+  assert.equal(r.status, false);
+});
+
+test('Still ILAR arthritis required', () => {
+  const r = run('dxStillIlar({ilarArthritis:false})');
+  assert.equal(r.status, false);
+});
+
+test('Still ILAR arthritis duration required', () => {
+  const r = run('dxStillIlar({ilarDuration:false})');
+  assert.equal(r.status, false);
+});
+
+test('Still ILAR psoriasis exclusion', () => {
+  const r = run('dxStillIlar({ilarPsoriasis:true})');
+  assert.equal(r.status, false);
+});
+
+test('Still ILAR RF exclusion', () => {
+  const r = run('dxStillIlar({ilarRF:true})');
+  assert.equal(r.status, false);
+});
+
+test('Still ILAR no associated features', () => {
+  const r = run(`(() => {
+    const v = {};
+    STILL_ILAR_REQUIRED.forEach(id => v[id] = true);
+    STILL_ILAR_EXCLUSIONS.forEach(id => v[id] = false);
+    STILL_ILAR_FEATURES.forEach(id => v[id] = false);
+    return dxStillIlar(v);
+  })()`);
+  assert.equal(r.status, false);
+});
+
+test('Still ILAR unknown exclusion remains uncertain', () => {
+  const r = run(`(() => {
+    const v = {};
+    STILL_ILAR_REQUIRED.forEach(id => v[id] = true);
+    STILL_ILAR_EXCLUSIONS.forEach(id => v[id] = false);
+    v.ilarRash = true;
+    v.ilarRF = null;
+    return dxStillIlar(v);
+  })()`);
+  assert.equal(r.status, null);
+});
+
+test('Still early features without arthritis', () => {
+  const r = run(`DATA_CHAN_DOAN.find(x => x.id === 'still-disease')
+    .calculate({
+      ilarArthritis:false,
+      stillArthritis:false,
+      stillFever:true,
+      stillRash:true,
+      stillInflammation:true
+    })`);
+  assert.equal(r.level, 'warn');
+  assert.match(r.title, /gợi ý bệnh Still/);
+});
+
+test('Still MAS ferritin plus two criteria', () => {
+  const r = run(`dxStillMAS({
+    masContext:true,masFever:true,
+    masFerritin:true,masAttribution:true,
+    masPlatelets:true,masAST:true
+  })`);
+  assert.equal(r.status, true);
+  assert.equal(r.confirmed, 2);
+});
+
+test('Still MAS all four criteria', () => {
+  const r = run(`dxStillMAS({
+    masContext:true,masFever:true,
+    masFerritin:true,masAttribution:true,
+    masPlatelets:true,masAST:true,
+    masTriglycerides:true,masFibrinogen:true
+  })`);
+  assert.equal(r.status, true);
+  assert.equal(r.confirmed, 4);
+});
+
+test('Still MAS ferritin mandatory', () => {
+  const r = run(`dxStillMAS({
+    masContext:true,masFever:true,
+    masFerritin:false,masAttribution:true,
+    masPlatelets:true,masAST:true,
+    masTriglycerides:true,masFibrinogen:true
+  })`);
+  assert.equal(r.status, false);
+});
+
+test('Still MAS fever mandatory', () => {
+  const r = run(`dxStillMAS({
+    masContext:true,masFever:false,
+    masFerritin:true,masAttribution:true,
+    masPlatelets:true,masAST:true
+  })`);
+  assert.equal(r.status, false);
+});
+
+test('Still MAS context mandatory', () => {
+  const r = run(`dxStillMAS({
+    masContext:false,masFever:true,
+    masFerritin:true,masAttribution:true,
+    masPlatelets:true,masAST:true
+  })`);
+  assert.equal(r.status, false);
+});
+
+test('Still MAS alternative explanation', () => {
+  const r = run(`dxStillMAS({
+    masContext:true,masFever:true,
+    masFerritin:true,masAttribution:false,
+    masPlatelets:true,masAST:true
+  })`);
+  assert.equal(r.status, false);
+});
+
+test('Still MAS one confirmed criterion insufficient', () => {
+  const r = run(`dxStillMAS({
+    masContext:true,masFever:true,
+    masFerritin:true,masAttribution:true,
+    masPlatelets:true,masAST:false,
+    masTriglycerides:false,masFibrinogen:false
+  })`);
+  assert.equal(r.status, false);
+  assert.equal(r.confirmed, 1);
+});
+
+test('Still MAS unknown laboratory criteria', () => {
+  const r = run(`dxStillMAS({
+    masContext:true,masFever:true,
+    masFerritin:true,masAttribution:true,
+    masPlatelets:true,masAST:null,
+    masTriglycerides:false,masFibrinogen:false
+  })`);
+  assert.equal(r.status, null);
+  assert.equal(r.confirmed, 1);
+  assert.equal(r.possible, 2);
+});
+
+test('Still MAS unknown ferritin remains uncertain', () => {
+  const r = run(`dxStillMAS({
+    masContext:true,masFever:true,
+    masFerritin:null,masAttribution:true,
+    masPlatelets:true,masAST:true
+  })`);
+  assert.equal(r.status, null);
+});
+
+test('Still empty input remains uncertain', () => {
+  assert.equal(run('dxStillIlar({}).status'), null);
+  assert.equal(run('dxStillMAS({}).status'), null);
+});
+
+test('Still MAS alert independent of ILAR', () => {
+  const r = run(`DATA_CHAN_DOAN.find(x => x.id === 'still-disease')
+    .calculate({
+      ilarArthritis:false,
+      masContext:true,masFever:true,
+      masFerritin:true,masAttribution:true,
+      masPlatelets:true,masAST:true
+    })`);
+  assert.equal(r.level, 'danger');
+  assert.match(r.title, /MAS 2016/);
+});
+
+test('Still clinical MAS suspicion independent of classification', () => {
+  const r = run(`DATA_CHAN_DOAN.find(x => x.id === 'still-disease')
+    .calculate({masFerritin:false,redMAS:true})`);
+  assert.equal(r.level, 'danger');
+});
+
+test('Still suspected MAS takes priority over positive ILAR', () => {
+  const r = run(`(() => {
+    const v = {};
+    STILL_ILAR_REQUIRED.forEach(id => v[id] = true);
+    STILL_ILAR_EXCLUSIONS.forEach(id => v[id] = false);
+    v.ilarRash = true;
+    v.masContext = true;
+    v.masFever = true;
+    v.masFerritin = true;
+    return DATA_CHAN_DOAN.find(x => x.id === 'still-disease').calculate(v);
+  })()`);
+  assert.equal(r.level, 'warn');
+  assert.match(r.title, /Chưa đủ dữ liệu đánh giá MAS/);
+});
+
+test('Still protocol diagnosis ID integration', () => {
+  const article = run("ptFindArticle('phacdo-still-disease')");
+  assert.ok(article);
+  assert.equal(article.diagnosisId, 'still-disease');
+});
 // ==========================================
 // TỔNG KẾT
 // ==========================================

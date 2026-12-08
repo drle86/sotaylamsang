@@ -3955,3 +3955,14 @@ PEWS75.references = [
 // ==========================================
 // KẾT THÚC v0.7.5.2c
 // ==========================================
+
+// v0.7.5.4 - Trạng thái nội dung
+DATA_BANG_DIEM.forEach(item => {
+  item.quality = {
+    development: item.planned ? 'planned' : 'implemented',
+    evidence: 'preliminary',
+    software: item.planned ? 'pending' : 'partial',
+    clinical: 'unvalidated',
+    testVersion: item.planned ? null : '0.7.5.3'
+  };
+});
