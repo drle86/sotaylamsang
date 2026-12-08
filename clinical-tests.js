@@ -22,6 +22,8 @@ const files = [
   'protocol-catalog.js',
   'data-phacdo.js',
   'protocol-engine.js',
+  'calculation-engine.js',
+  'blood-gas-engine.js',
   'data-tinhlieu.js'
 
 ];
@@ -32,17 +34,11 @@ const files = [
 // ==========================================
 
 for (const file of files) {
-
   vm.runInContext(
-
     fs.readFileSync(file, 'utf8'),
-
     ctx,
-
-    { filename: file }
-
+    {filename:file}
   );
-
 }
 
 const run = code =>
@@ -5036,6 +5032,8 @@ assert.match(detailHtml, /Chưa kiểm định lâm sàng/,
       'protocol-catalog.js',
       'data-phacdo.js',
       'protocol-engine.js',
+      'calculation-engine.js',
+      'blood-gas-engine.js',
       'data-tinhlieu.js',
       'manifest.webmanifest'
     ];
@@ -5449,6 +5447,364 @@ test('Still protocol diagnosis ID integration', () => {
   assert.ok(article);
   assert.equal(article.diagnosisId, 'still-disease');
 });
+
+// v0.8.12a - Global search
+const searchSources={
+  bangdiem:[{id:'example-score',title:'Điểm ví dụ',keywords:'kawasaki'}],
+  chandoan:[{id:'kawasaki',title:'Bệnh Kawasaki'}],
+  phacdo:[{id:'phacdo-kawasaki',title:'Phác đồ Kawasaki'}],
+  tinhlieu:[{id:'bmi',title:'Chỉ số khối cơ thể',calcGroupTitle:'Tính toán cơ bản'}]
+};
+const searchAll=run('searchAllProjects');
+test('Global search across tabs',()=>{
+  const results=searchAll('kawasaki',searchSources);
+  assert.equal(results.length,3);
+  assert.equal(new Set(results.map(r=>r.project)).size,3);
+});
+test('Global search Vietnamese accents',()=>{
+  assert.equal(searchAll('chi so khoi co the',searchSources)[0].item.id,'bmi');
+});
+test('Global search multiple words',()=>{
+  assert.equal(searchAll('kawasaki phac do',searchSources)[0].project,'phacdo');
+  assert.equal(searchAll('kawasaki phac do',searchSources).length,1);
+});
+test('Global search title ranking',()=>{
+  assert.equal(searchAll('kawasaki',searchSources)[0].rank,2);
+});
+test('Global search by group',()=>{
+  assert.equal(searchAll('tinh toan co ban',searchSources)[0].item.id,'bmi');
+});
+test('Global search empty and absent',()=>{
+  for(const query of ['', '   ', 'not-found-xyz']){
+    assert.equal(searchAll(query,searchSources).length,0);
+  }
+});
+test('Global search same ID in different tabs',()=>{
+  const item={id:'same',title:'Ví dụ'};
+  const results=searchAll('vi du',{bangdiem:[item],chandoan:[item]});
+  assert.equal(results.length,2);
+});
+
+// v0.8.12b - Global filter tests
+const filterGlobal=run('filterGlobalResults');
+const filterSource={
+  bangdiem:[
+    {id:'same',title:'Beta',keywords:'test',categories:['picu']}
+  ],
+  chandoan:[
+    {id:'same',title:'Alpha test',categories:['picu','emergency']}
+  ],
+  phacdo:[
+    {id:'third',title:'Gamma test',categories:['emergency']}
+  ]
+};
+const filterRows=searchAll('test',filterSource);
+test('Global filter project',()=>assert.deepEqual(
+  Array.from(filterGlobal(filterRows,{
+    project:'chandoan'
+  }),r=>r.project),['chandoan']
+));
+test('Global filter specialty',()=>assert.equal(
+  filterGlobal(filterRows,{specialty:'picu'}).length,2
+));
+test('Global filter combined',()=>assert.equal(
+  filterGlobal(filterRows,{
+    project:'phacdo',specialty:'picu'
+  }).length,0
+));
+test('Global filter alphabetical',()=>assert.deepEqual(
+  Array.from(filterGlobal(filterRows,{
+    sort:'title'
+  }),r=>r.item.title),['Alpha test','Beta','Gamma test']
+));
+test('Global filter relevance',()=>assert.deepEqual(
+  Array.from(filterGlobal(filterRows),r=>r.rank),[2,2,1]
+));
+test('Global favorites by project and ID',()=>{
+  const previous=Array.from(run('favorites'));
+  try{
+    run("favorites=['bangdiem:same']");
+    assert.deepEqual(
+      Array.from(filterGlobal(filterRows,{
+        favoriteOnly:true
+      }),r=>r.project),['bangdiem']
+    );
+    assert.equal(
+      filterGlobal(filterRows,{sort:'favorite'})[0].project,
+      'bangdiem'
+    );
+    assert.equal(filterGlobal(filterRows,{
+      project:'chandoan',favoriteOnly:true
+    }).length,0);
+  }finally{
+    run('favorites='+JSON.stringify(previous));
+  }
+});
+test('Global filter does not mutate results',()=>{
+  const before=JSON.stringify(filterRows);
+  filterGlobal(filterRows,{sort:'title'});
+  assert.equal(JSON.stringify(filterRows),before);
+});
+test('Global filter no matches',()=>assert.equal(
+  filterGlobal([],{sort:'favorite'}).length,0
+));
+
+test('Recent history uses project and ID, moves reopened items and keeps 20', () => {
+  const settings = new Map();
+  ctx.localStorage = {getItem: key => settings.get(key), setItem: (key, value) => settings.set(key, value)};
+  try {
+    run("clearRecentItems(); for (let i = 0; i < 22; i++) recordRecentItem('bangdiem', String(i))");
+    assert.equal(run('recentItems.length'), 20);
+    assert.equal(run('recentItems.at(-1).id'), '2');
+    run("recordRecentItem('chandoan', '21'); recordRecentItem('bangdiem', '21')");
+    const stored = JSON.parse(settings.get('lam-sang-recent-items'));
+    assert.equal(stored.length, 20);
+    assert.deepEqual(stored.slice(0, 2).map(({project, id}) => [project, id]), [
+      ['bangdiem', '21'], ['chandoan', '21']
+    ]);
+    assert.deepEqual(Object.keys(stored[0]), ['project', 'id', 'openedAt']);
+    assert.equal(typeof stored[0].openedAt, 'number');
+    assert.equal(run('JSON.stringify(loadRecentItems())'), JSON.stringify(stored));
+    run('clearRecentItems()');
+    assert.equal(settings.get('lam-sang-recent-items'), '[]');
+    assert.equal(run('recentItems.length'), 0);
+  } finally {
+    delete ctx.localStorage;
+  }
+});
+
+test('Recent history recovers from invalid data and strips extra fields', () => {
+  const item = {project: 'tinhlieu', id: 'test', openedAt: 123, extra: true};
+  ctx.localStorage = {getItem: () => JSON.stringify([null, item, item, {project: 'tinhlieu'}])};
+  try {
+    assert.equal(run('JSON.stringify(loadRecentItems())'),
+      JSON.stringify([{project: 'tinhlieu', id: 'test', openedAt: 123}]));
+    ctx.localStorage.getItem = () => '{';
+    assert.equal(run('loadRecentItems().length'), 0);
+  } finally {
+    delete ctx.localStorage;
+  }
+});
+
+function openLibraryTestApp(storage, confirm = () => true) {
+  function element() {
+    return {
+      style: {}, value: '', options: [{}], children: [], innerHTML: '',
+      events: {}, attributes: {},
+      append(...items) { this.children.push(...items); },
+      appendChild(item) { this.append(item); },
+      replaceChildren() { this.children = []; },
+      setAttribute(key, value) { this.attributes[key] = value; },
+      insertAdjacentHTML() {},
+      addEventListener(name, listener) { this.events[name] = listener; },
+      classList: {toggle() {}, add() {}, remove() {}, contains() { return false; }}
+    };
+  }
+  const elements = new Map();
+  function get(id) {
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  }
+  const warnings = [];
+  const ui = vm.createContext({
+    URL, console: {...console, warn: message => warnings.push(message)}, navigator: {},
+    window: {scrollTo() {}, confirm},
+    document: {getElementById: get, createElement: element, querySelectorAll: () => []},
+    localStorage: storage
+  });
+  const evaluate = code => vm.runInContext(code, ui);
+  for (const file of files) evaluate(fs.readFileSync(file, 'utf8'));
+  const html = fs.readFileSync('index.html', 'utf8');
+  evaluate(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
+  return {evaluate, get, main: get('appMain'), warnings};
+}
+
+function libraryTestStorage() {
+  const values = new Map();
+  return {getItem: key => values.get(key), setItem: (key, value) => values.set(key, value)};
+}
+
+test('Library keeps legacy favorites from all four projects and restores them on reload', () => {
+  const storage = libraryTestStorage();
+  const initial = openLibraryTestApp(storage);
+  const legacy = initial.evaluate('JSON.stringify(Object.entries(getSearchSources()).map(([project, items]) => favoriteKey(project, items[0].id)))');
+  storage.setItem('lam-sang-favorites', legacy);
+  const reopened = openLibraryTestApp(storage);
+  reopened.evaluate("toggleLibraryView('favorites')");
+  assert.equal(reopened.main.children.length, 4);
+  assert.equal(reopened.evaluate('JSON.stringify(favorites)'), legacy);
+  assert.equal(storage.getItem('lam-sang-favorites'), legacy);
+});
+
+test('Library search toggles favorites without opening or recording items', () => {
+  const storage = libraryTestStorage();
+  const app = openLibraryTestApp(storage);
+  app.get('globalSearchMode').checked = true;
+  app.get('globalProject').value = 'bangdiem';
+  app.evaluate('renderList(); window.scrollTo(0, 200)');
+  const star = () => app.main.children[1].children[1].children[1];
+  assert.equal(star().attributes['aria-pressed'], 'false');
+  star().events.click();
+  assert.equal(star().attributes['aria-pressed'], 'true');
+  assert.equal(openLibraryTestApp(storage).evaluate('favorites.length'), 1);
+  star().events.click();
+  assert.equal(star().attributes['aria-pressed'], 'false');
+  assert.equal(openLibraryTestApp(storage).evaluate('favorites.length'), 0);
+  assert.equal(app.evaluate('currentItemId'), null);
+  assert.equal(storage.getItem('lam-sang-recent-items'), undefined);
+});
+
+test('Library skips removed IDs, reloads recent items, and clears only after confirmation', () => {
+  const storage = libraryTestStorage();
+  let confirmed = false;
+  const app = openLibraryTestApp(storage, () => confirmed);
+  const id = app.evaluate('DATA_BANG_DIEM[0].id');
+  app.evaluate('toggleFavorite("bangdiem", ' + JSON.stringify(id) + ')');
+  app.evaluate('openItem("removed-item"); recordRecentItem("bangdiem", "removed-item")');
+  app.evaluate('recordRecentItem("constructor", "removed-item")');
+  assert.equal(app.evaluate('currentItemId'), null);
+  app.evaluate('openItem(' + JSON.stringify(id) + ')');
+  const favoritesBefore = storage.getItem('lam-sang-favorites');
+  assert.equal(JSON.parse(storage.getItem('lam-sang-recent-items'))[0].id, id);
+  const reloaded = openLibraryTestApp(storage, () => confirmed);
+  reloaded.evaluate("toggleLibraryView('recent')");
+  assert.equal(reloaded.main.children.length, 2);
+  assert.equal(reloaded.main.children[0].type, 'button');
+  reloaded.main.children[0].events.click();
+  assert.equal(reloaded.evaluate('recentItems.length'), 3);
+  confirmed = true;
+  reloaded.main.children[0].events.click();
+  assert.equal(reloaded.evaluate('recentItems.length'), 0);
+  assert.equal(storage.getItem('lam-sang-recent-items'), '[]');
+  assert.equal(storage.getItem('lam-sang-favorites'), favoritesBefore);
+});
+
+test('Library stays usable with malformed data and denied storage reads and writes', () => {
+  const storage = libraryTestStorage();
+  storage.setItem('lam-sang-favorites', '{');
+  storage.setItem('lam-sang-recent-items', 'null');
+  const corrupted = openLibraryTestApp(storage);
+  assert.equal(corrupted.evaluate('favorites.length + recentItems.length'), 0);
+  const deny = () => { throw new Error('Storage denied'); };
+  const denied = openLibraryTestApp({getItem: deny, setItem: deny});
+  denied.evaluate('toggleFavorite("bangdiem", DATA_BANG_DIEM[0].id); openItem(DATA_BANG_DIEM[0].id)');
+  assert.equal(denied.evaluate('favorites.length'), 1);
+  assert.equal(denied.evaluate('recentItems.length'), 1);
+  assert.equal(denied.warnings.length, 2);
+});
+
+test('List grouping covers four tabs, unique IDs, and all eight calculation groups', () => {
+  const app = openLibraryTestApp(libraryTestStorage());
+  const result = JSON.parse(app.evaluate('JSON.stringify(Object.entries(getSearchSources()).map(([project, items]) => ({project, ids: items.map(item => item.id), groups: groupListItems(project, items).map(group => ({id: group.id, ids: group.items.map(item => item.id)}))})))'));
+  for (const {project, ids, groups} of result) {
+    const groupedIds = groups.flatMap(group => group.ids);
+    assert.equal(new Set(groupedIds).size, ids.length, project);
+    assert.deepEqual(groupedIds.sort(), ids.sort(), project);
+    assert.ok(groups.every(group => group.ids.length > 0), project);
+    if (project === 'tinhlieu') {
+      assert.deepEqual(groups.map(group => group.id), Array.from(app.evaluate('CALC_GROUPS.map(group => group.id)')));
+      assert.equal(groups.filter(group => group.id !== 'planned').length, 8);
+    assert.equal(groups.find(group => group.id === 'planned').ids.length, 1);
+    }
+  }
+});
+
+test('List chooses the first specialty, preserves secondary specialties, and falls back to Other', () => {
+  const app = openLibraryTestApp(libraryTestStorage());
+  const result = app.evaluate(`(() => {
+    const multi = {id: 'multi', categories: ['infectious', 'picu']};
+    const groups = groupListItems('bangdiem', [
+      multi, {id: 'uncategorized'}, {id: 'invalid', categories: ['unknown']},
+      {id: 'another', categories: ['infectious']}
+    ]);
+    return JSON.stringify({groups: groups.map(g => [g.id, g.items.map(item => item.id)]),
+      specialties: getItemCategories('bangdiem', multi), empty: groupListItems('bangdiem', [])});
+  })()`);
+  assert.deepEqual(JSON.parse(result), {
+    groups: [['infectious', ['multi', 'another']], ['other', ['uncategorized', 'invalid']]],
+    specialties: ['infectious', 'picu'], empty: []
+  });
+});
+
+test('List opens and closes groups individually and in bulk, independently per tab', () => {
+  const storage = libraryTestStorage();
+  const app = openLibraryTestApp(storage);
+  const evalInApp = app.evaluate;
+  const groupId = evalInApp('groupListItems(currentProject, getCurrentList())[0].id');
+  const toggle = () => evalInApp('toggleListGroup(' + JSON.stringify(groupId) + ')');
+  const expanded = () => new RegExp('id="list-group-' + groupId + '"\\s+aria-expanded="true"').test(app.main.innerHTML);
+  assert.ok(expanded());
+  toggle();
+  assert.ok(!expanded());
+  toggle();
+  assert.ok(expanded());
+  evalInApp('setAllListGroups(true)');
+  assert.ok(!app.main.innerHTML.includes('aria-expanded="true"'));
+  evalInApp("switchProject('chandoan')");
+  assert.ok(!app.main.innerHTML.includes('aria-expanded="false"'));
+  evalInApp("switchProject('bangdiem')");
+  assert.ok(!app.main.innerHTML.includes('aria-expanded="true"'));
+  evalInApp('setAllListGroups(false)');
+  assert.ok(!app.main.innerHTML.includes('aria-expanded="false"'));
+  assert.deepEqual(JSON.parse(storage.getItem('lam-sang-list-settings')).closed.chandoan, []);
+});
+
+test('List search and secondary-specialty filters open results and restore saved groups', () => {
+  const storage = libraryTestStorage();
+  const app = openLibraryTestApp(storage);
+  const evaluate = app.evaluate;
+  evaluate('setAllListGroups(true)');
+  const saved = storage.getItem('lam-sang-list-settings');
+  app.get('searchInput').value = 'phoenix';
+  evaluate('renderList()');
+  assert.match(app.main.innerHTML, /id="list-group-picu"\s+aria-expanded="true"[\s\S]+calc-group-count">1/);
+  assert.equal((app.main.innerHTML.match(/class="list-group-toggle"/g) || []).length, 1);
+  evaluate('setAllListGroups(true)');
+  assert.equal(storage.getItem('lam-sang-list-settings'), saved);
+  app.get('searchInput').value = '';
+  evaluate('renderList()');
+  assert.ok(!app.main.innerHTML.includes('aria-expanded="true"'));
+  evaluate("toggleCategory('infectious', true)");
+  assert.match(app.main.innerHTML, /id="list-group-picu"\s+aria-expanded="true"/);
+  evaluate('clearFilters()');
+  assert.ok(!app.main.innerHTML.includes('aria-expanded="true"'));
+  assert.equal(storage.getItem('lam-sang-list-settings'), saved);
+});
+
+test('List display mode persists without changing legacy favorites or recent entries', () => {
+  const storage = libraryTestStorage();
+  const app = openLibraryTestApp(storage);
+  const favorites = '["bangdiem:phoenix"]';
+  const recent = JSON.stringify([{project:'bangdiem',id:'phoenix',openedAt:123}]);
+  storage.setItem('lam-sang-favorites', favorites);
+  storage.setItem('lam-sang-recent-items', recent);
+  app.evaluate('setListDensity("compact"); setAllListGroups(true)');
+  const reloaded = openLibraryTestApp(storage);
+  assert.equal(reloaded.main.attributes['data-density'], 'compact');
+  assert.ok(!reloaded.main.innerHTML.includes('aria-expanded="true"'));
+  reloaded.evaluate('setListDensity("regular")');
+  assert.equal(openLibraryTestApp(storage).main.attributes['data-density'], 'regular');
+  assert.equal(storage.getItem('lam-sang-favorites'), favorites);
+  assert.equal(storage.getItem('lam-sang-recent-items'), recent);
+  assert.equal(reloaded.evaluate('isFavorite("bangdiem", "phoenix")'), true);
+  assert.equal(reloaded.evaluate('recentItems[0].id'), 'phoenix');
+});
+
+test('List preferences handle corrupt or inaccessible storage', () => {
+  const storage = libraryTestStorage();
+  storage.setItem('lam-sang-list-settings', '{');
+  assert.equal(openLibraryTestApp(storage).main.attributes['data-density'], 'regular');
+  storage.setItem('lam-sang-list-settings', JSON.stringify({density:'invalid',closed:{bangdiem:['picu','picu',42]}}));
+  const app = openLibraryTestApp(storage);
+  assert.equal(app.main.attributes['data-density'], 'regular');
+  assert.equal(app.evaluate('JSON.stringify(listSettings.closed.bangdiem)'), '["picu"]');
+  const denied = () => { throw Error('Storage denied'); };
+  const offline = openLibraryTestApp({getItem:denied,setItem:denied});
+  offline.evaluate('setListDensity("compact"); setAllListGroups(true)');
+  assert.equal(offline.main.attributes['data-density'], 'compact');
+  assert.ok(!offline.main.innerHTML.includes('aria-expanded="true"'));
+});
+
 // ==========================================
 // TỔNG KẾT
 // ==========================================

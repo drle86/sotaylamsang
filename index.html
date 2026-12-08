@@ -1060,6 +1060,142 @@
   outline: 2px solid #0f62fe;
   outline-offset: 2px;
 }
+/* v0.8.11l - Calculation groups */
+.calc-group {
+  margin: 18px 0 22px;
+}
+.calc-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 4px 10px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.calc-group-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.list-display-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px; }
+.list-display-controls button, .list-density-select, .list-group-toggle {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+}
+.list-density-select { font-size: 16px; }
+.list-group-toggle { display: flex; flex: 1; align-items: center; gap: 8px; text-align: left; font: inherit; min-width: 0; }
+.list-group-toggle span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.list-group-toggle[aria-expanded="true"] .list-group-arrow { transform: rotate(90deg); }
+.list-group-title { margin-inline: 0; }
+#appMain .item-card { min-height: 44px; overflow-wrap: anywhere; }
+#appMain .favorite-btn { min-width: 44px; min-height: 44px; }
+#appMain[data-density="compact"] .item-card { padding: 4px 10px; margin-bottom: 4px; }
+#appMain[data-density="compact"] .category-tags,
+#appMain[data-density="compact"] .list-secondary { display: none; }
+#appMain[data-density="compact"] .calc-group { margin-block: 10px; }
+#appMain[data-density="compact"] .library-result-row { margin-bottom: 4px; }
+.list-development { color: var(--text); }
+#appMain[data-density="compact"] .list-development.implemented { display: none; }
+/* v0.8.12a - Global search */
+.global-search-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.global-search-toggle input {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.global-result-card {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.global-result-card .item-content {
+  min-width: 0;
+  flex: 1;
+}
+
+/* v0.8.12b - Global search filters */
+.global-search-filters {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  margin: 4px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.global-search-filters[hidden] {
+  display: none !important;
+}
+.global-filter-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.global-filter-label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.global-filter-label select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  font-size: 16px;
+}
+.library-shortcuts {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.library-shortcuts button {
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+}
+.library-shortcuts button[aria-pressed="true"] {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.library-result-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.library-result-row .global-result-card {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.library-result-row .favorite-btn {
+  flex-shrink: 0;
+}
 
 </style>
 
@@ -1095,7 +1231,6 @@
   <div class="search-row">
 
     <input
-      <input
   type="search"
   id="searchInput"
   class="search-input"
@@ -1120,6 +1255,65 @@
     </button>
 
   </div>
+<label class="global-search-toggle">
+  <input type="checkbox"
+    id="globalSearchMode"
+    onchange="setGlobalSearchScope()">
+  <span>Tìm trong tất cả 4 tab</span>
+</label>
+
+<div class="library-shortcuts" aria-label="Truy cập nhanh">
+  <button type="button" id="libraryFavorites" aria-pressed="false"
+    onclick="toggleLibraryView('favorites')">★ Yêu thích</button>
+  <button type="button" id="libraryRecent" aria-pressed="false"
+    onclick="toggleLibraryView('recent')">Xem gần đây</button>
+</div>
+
+<div class="list-display-controls">
+  <label>Hiển thị
+    <select id="listDensity" class="list-density-select" onchange="setListDensity(this.value)">
+      <option value="regular">Danh sách thường</option>
+      <option value="compact">Danh sách gọn</option>
+    </select>
+  </label>
+</div>
+
+<!-- v0.8.12b - Global search filters -->
+<div id="globalSearchFilters" class="global-search-filters" hidden>
+  <div class="global-filter-heading">
+    <strong>Bộ lọc toàn thư viện</strong>
+    <button type="button" class="filter-clear"
+      onclick="resetGlobalFilters()">Bỏ lọc</button>
+  </div>
+  <label class="global-filter-label">
+    <span>Loại nội dung</span>
+    <select id="globalProject" class="search-input" onchange="renderList()">
+      <option value="">Tất cả nội dung</option>
+      <option value="bangdiem">Bảng điểm</option>
+      <option value="chandoan">Chẩn đoán</option>
+      <option value="phacdo">Phác đồ</option>
+      <option value="tinhlieu">Tính toán</option>
+    </select>
+  </label>
+  <label class="global-filter-label">
+    <span>Chuyên khoa</span>
+    <select id="globalSpecialty" class="search-input" onchange="renderList()">
+      <option value="">Tất cả chuyên khoa</option>
+    </select>
+  </label>
+  <label class="global-filter-label">
+    <span>Sắp xếp</span>
+    <select id="globalSort" class="search-input" onchange="renderList()">
+      <option value="relevance">Độ phù hợp</option>
+      <option value="title">Tên A–Z</option>
+      <option value="favorite">Ưu tiên yêu thích</option>
+    </select>
+  </label>
+  <label class="filter-option">
+    <input type="checkbox" id="globalFavoriteOnly" onchange="renderList()">
+    <span>★ Chỉ hiện nội dung yêu thích</span>
+  </label>
+</div>
 
   <div id="filterPanel" class="filter-panel">
 
@@ -1223,6 +1417,8 @@
 <script src="protocol-catalog.js"></script>
 <script src="data-phacdo.js"></script>
 <script src="protocol-engine.js"></script>
+<script src="calculation-engine.js"></script>
+<script src="blood-gas-engine.js"></script>
 <script src="data-tinhlieu.js"></script>
 
 <script>
@@ -1233,7 +1429,7 @@
   bangdiem: 'Bảng điểm lâm sàng',
   chandoan: 'Tiêu chuẩn chẩn đoán',
   phacdo: 'Phác đồ điều trị',
-  tinhlieu: 'Tính liều thuốc & dịch truyền'
+  tinhlieu: 'Tính toán lâm sàng'
 };
 
  
@@ -1243,6 +1439,7 @@
 
 let selectedCategories = [];
 let favoriteOnly = false;
+let libraryView = '';
 
 
 // Lấy dữ liệu của tab hiện tại
@@ -1493,7 +1690,9 @@ function handleFavorite(event, id) {
 
 
 function switchProject(proj) {
-
+  getClosedGroups('');
+  libraryView = '';
+  document.getElementById('globalSearchMode').checked=false;
   currentProject = proj;
   currentItemId = null;
 
@@ -1524,12 +1723,246 @@ function switchProject(proj) {
 
 }
 
+// v0.8.12b - Global filter UI
+function initGlobalFilters(){
+  const select=document.getElementById('globalSpecialty');
+  if(select.options.length>1) return;
+  for(const [id,title] of Object.entries(SPECIALTIES)){
+    const option=document.createElement('option');
+    option.value=id;
+    option.textContent=title;
+    select.appendChild(option);
+  }
+}
+function getGlobalFilterOptions(){
+  return {
+    project:document.getElementById('globalProject').value,
+    specialty:document.getElementById('globalSpecialty').value,
+    favoriteOnly:document.getElementById('globalFavoriteOnly').checked,
+    sort:document.getElementById('globalSort').value
+  };
+}
+function resetGlobalFilters(){
+  document.getElementById('globalProject').value='';
+  document.getElementById('globalSpecialty').value='';
+  document.getElementById('globalSort').value='relevance';
+  document.getElementById('globalFavoriteOnly').checked=false;
+  renderList();
+}
+function syncGlobalFilters(){
+  const active=document.getElementById('globalSearchMode').checked;
+  document.getElementById('globalSearchFilters').hidden=!active;
+  if(active) initGlobalFilters();
+}
+
+
+// v0.8.12a - Global search UI
+function setGlobalSearchScope(){
+  getClosedGroups('');
+  libraryView = '';
+  closeFilterPanel();
+  renderList();
+}
+function getSearchSources(){
+  return {
+    bangdiem:DATA_BANG_DIEM,
+    chandoan:DATA_CHAN_DOAN,
+    phacdo:DATA_PHAC_DO,
+    tinhlieu:DATA_TINH_LIEU
+  };
+}
+function openGlobalSearchResult(project,id){
+  const previousView = libraryView;
+  switchProject(project);
+  libraryView = previousView;
+  openItem(id);
+}
+function renderGlobalSearch(main,query){
+  main.replaceChildren();
+  
+  
+const sources=getSearchSources();
+const options=getGlobalFilterOptions();
+const hasFilters=Boolean(
+  options.project||options.specialty||options.favoriteOnly
+);
+if(!query.trim()&&!hasFilters){
+  const hint=document.createElement('div');
+  hint.className='card';
+  hint.textContent='Nhập từ khóa hoặc chọn bộ lọc để tìm trong toàn thư viện.';
+  main.appendChild(hint);
+  return;
+}
+const matches=query.trim()
+  ?searchAllProjects(query,sources)
+  :Object.entries(sources).flatMap(([project,items])=>
+    items.map(item=>({project,item,rank:0}))
+  );
+  const results=filterGlobalResults(matches,options);
+  const count=document.createElement('div');
+  count.className='list-count';
+  count.textContent=results.length+'/'+matches.length+' kết quả phù hợp';
+  main.appendChild(count);
+  if(!results.length){
+    const empty=document.createElement('div');
+    empty.className='card';
+    empty.textContent='Không tìm thấy nội dung phù hợp.';
+    main.appendChild(empty);
+    return;
+  }
+  const projectOrder=[...new Set(results.map(r=>r.project))];
+  for(const project of projectOrder){
+    const group=results.filter(r=>r.project===project);
+    if(!group.length) continue;
+    const section=document.createElement('section');
+    section.className='calc-group';
+    const heading=document.createElement('h2');
+    heading.className='calc-group-title';
+    heading.textContent=PROJECT_TITLES[project]+' ('+group.length+')';
+    section.appendChild(heading);
+    for (const {item} of group) {
+      section.appendChild(createLibraryResult(project, item, item.subtitle));
+    }
+    main.appendChild(section);
+  }
+}
 
   
+function createLibraryResult(project, item, subtitle) {
+  const row = document.createElement('div');
+  row.className = 'library-result-row';
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'item-card global-result-card';
+  const content = document.createElement('div');
+  content.className = 'item-content';
+  const title = document.createElement('div');
+  title.className = 'item-title';
+  title.textContent = item.title;
+  const description = document.createElement('div');
+  description.className = 'item-sub';
+  const quality = getItemQuality(project, item);
+  description.className = 'item-sub list-secondary';
+  description.textContent = subtitle || '';
+  const status = document.createElement('div');
+  status.className = 'item-sub list-development ' + quality.development;
+  status.textContent = QUALITY_LABELS.development[quality.development];
+  const tags = document.createElement('div');
+  tags.className = 'category-tags';
+  for (const category of getItemCategories(project, item)) {
+    const tag = document.createElement('span');
+    tag.className = 'category-tag';
+    tag.textContent = SPECIALTIES[category];
+    tags.appendChild(tag);
+  }
+  content.append(title, description, status, tags);
+  const arrow = document.createElement('span');
+  arrow.className = 'chevron';
+  arrow.textContent = '›';
+  card.append(content, arrow);
+  card.addEventListener('click', () => openGlobalSearchResult(project, item.id));
+  const favorite = document.createElement('button');
+  const active = isFavorite(project, item.id);
+  favorite.type = 'button';
+  favorite.className = active ? 'favorite-btn active' : 'favorite-btn';
+  favorite.textContent = active ? '★' : '☆';
+  favorite.setAttribute('aria-pressed', String(active));
+  favorite.setAttribute('aria-label', 'Yêu thích: ' + item.title);
+  favorite.addEventListener('click', () => {
+    toggleFavorite(project, item.id);
+    renderList();
+  });
+  row.append(card, favorite);
+  return row;
+}
+
+function toggleLibraryView(view) {
+  libraryView = libraryView === view ? '' : view;
+  closeFilterPanel();
+  renderList();
+  window.scrollTo(0, 0);
+}
+
+function renderLibraryView(main) {
+  main.replaceChildren();
+  const sources = getSearchSources();
+  const showingRecent = libraryView === 'recent';
+  const rows = showingRecent
+    ? recentItems.flatMap(({project, id}) => {
+      const item = Object.prototype.hasOwnProperty.call(sources, project)
+        ? sources[project].find(entry => entry.id === id) : null;
+      return item ? [{project, item}] : [];
+    })
+    : filterGlobalResults(Object.entries(sources).flatMap(([project, items]) =>
+      items.filter(item => isFavorite(project, item.id)).map(item => ({project, item}))
+    ), {sort: 'title'});
+  if (showingRecent && recentItems.length) {
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'filter-clear';
+    clear.textContent = 'Xóa lịch sử';
+    clear.addEventListener('click', () => {
+      if (!window.confirm('Xóa toàn bộ lịch sử xem gần đây?')) return;
+      clearRecentItems();
+      renderList();
+    });
+    main.appendChild(clear);
+  }
+  if (!rows.length) {
+    const empty = document.createElement('div');
+    empty.className = 'card';
+    empty.textContent = showingRecent ? 'Chưa có nội dung xem gần đây.' : 'Chưa có nội dung yêu thích.';
+    main.appendChild(empty);
+  }
+  for (const {project, item} of rows) {
+    main.appendChild(createLibraryResult(project, item, PROJECT_TITLES[project]));
+  }
+}
+
+let filteredGroupKey = '';
+let filteredClosedGroups = [];
+
+function getClosedGroups(filterKey) {
+  if (filterKey !== filteredGroupKey) {
+    filteredGroupKey = filterKey;
+    filteredClosedGroups = [];
+  }
+  return filterKey ? filteredClosedGroups : listSettings.closed[currentProject];
+}
+
+function setClosedGroups(ids) {
+  if (filteredGroupKey) {
+    filteredClosedGroups = ids;
+  } else {
+    listSettings.closed[currentProject] = ids;
+    saveListSettings();
+  }
+  renderList();
+}
+
+function toggleListGroup(id) {
+  const closed = getClosedGroups(filteredGroupKey);
+  setClosedGroups(closed.includes(id) ? closed.filter(group => group !== id) : [...closed, id]);
+  document.getElementById('list-group-' + id)?.focus?.();
+}
+
+function setAllListGroups(closed) {
+  setClosedGroups(closed ? groupListItems(currentProject, getCurrentList()).map(group => group.id) : []);
+  document.getElementById(closed ? 'closeAllListGroups' : 'openAllListGroups')?.focus?.();
+}
+
+function setListDensity(value) {
+  listSettings.density = value === 'compact' ? 'compact' : 'regular';
+  saveListSettings();
+  document.getElementById('appMain').setAttribute('data-density', listSettings.density);
+}
+
 function renderList() {
 
   const main =
     document.getElementById('appMain');
+  main.setAttribute('data-density', listSettings.density);
+  document.getElementById('listDensity').value = listSettings.density;
 
   document.getElementById('backBtn')
     .style.display = 'none';
@@ -1544,7 +1977,29 @@ function renderList() {
     document.getElementById('searchInput').value
   );
 
-  const list = getCurrentList();
+  document.getElementById('libraryFavorites').setAttribute('aria-pressed', String(libraryView === 'favorites'));
+  document.getElementById('libraryRecent').setAttribute('aria-pressed', String(libraryView === 'recent'));
+  if (libraryView) {
+    document.getElementById('headerTitle').innerText = libraryView === 'recent' ? 'Xem gần đây' : 'Yêu thích';
+    document.getElementById('globalSearchFilters').hidden = true;
+    document.getElementById('filterBtn').style.display = 'none';
+    document.getElementById('filterSummary').style.display = 'none';
+    renderLibraryView(main);
+    return;
+  }
+  syncGlobalFilters();
+const globalMode=document.getElementById('globalSearchMode').checked;
+document.getElementById('filterBtn').style.display=globalMode?'none':'';
+document.getElementById('searchInput').placeholder=globalMode
+  ?'Tìm trong toàn thư viện...'
+  :'Tìm kiếm nội dung...';
+if(globalMode){
+  document.getElementById('headerTitle').innerText='Tìm kiếm toàn thư viện';
+  document.getElementById('filterSummary').style.display='none';
+  renderGlobalSearch(main,q);
+  return;
+}
+const list = getCurrentList();
 
   // Lọc nội dung
 
@@ -1560,13 +2015,13 @@ function renderList() {
     // Tìm kiếm không dấu
 
     const hay = normalizeSearch([
-
-      item.title,
-      item.subtitle,
-      item.keywords,
-      categoryNames
-
-    ].join(' '));
+  item.title,
+  item.subtitle,
+  item.keywords,
+  categoryNames,
+  item.calcGroupTitle || '',
+  currentProject==='tinhlieu' ? item.id : ''
+].join(' '));
 
     const matchesSearch = q
       .split(/\s+/)
@@ -1606,7 +2061,9 @@ function renderList() {
 
 
   updateFilterUI();
-
+  const filterKey = q || selectedCategories.length || favoriteOnly
+    ? JSON.stringify([q, [...selectedCategories].sort(), favoriteOnly]) : '';
+  const closedGroups = getClosedGroups(filterKey);
 
   // Không có kết quả
 
@@ -1631,21 +2088,15 @@ function renderList() {
   }
 
 
-  // Hiển thị danh sách
-
-  main.innerHTML = `
-
-    <div class="list-count">
-      ${filtered.length} nội dung
-    </div>
-
-  ` + filtered.map(item => {
+  // Hiển thị thẻ nội dung
+    const renderCard = item => {
 
     const categories =
       getItemCategories(currentProject, item);
 
     const starred =
       isFavorite(currentProject, item.id);
+    const development = getItemQuality(currentProject, item).development;
 
     const tags = categories.map(c => `
 
@@ -1672,8 +2123,8 @@ function renderList() {
 
           <div class="item-sub">
 
-            ${item.subtitle || ''}
-            <div>${scoreEscape(QUALITY_LABELS.development[getItemQuality(currentProject,item).development])}</div>
+            <div class="list-secondary">${item.subtitle || ''}</div>
+            <div class="list-development ${development}">${scoreEscape(QUALITY_LABELS.development[development])}</div>
           </div>
 
           <div class="category-tags">
@@ -1705,8 +2156,36 @@ function renderList() {
         </div>
       </div>
     `;
+  
+  };
+  const groups = groupListItems(currentProject, filtered);
+  const plannedCount = filtered.filter(item => getItemQuality(currentProject, item).development === 'planned').length;
+  const label = currentProject === 'tinhlieu'
+    ? `${filtered.length - plannedCount} công cụ`
+    : `${filtered.length} nội dung`;
+  main.innerHTML = `
+    <div class="list-count">${label}${plannedCount ? ` · ${plannedCount} đang phát triển` : ''} </div>
+    <div class="list-display-controls">
+      <button type="button" id="openAllListGroups" onclick="setAllListGroups(false)">Mở tất cả</button>
+      <button type="button" id="closeAllListGroups" onclick="setAllListGroups(true)">Thu gọn tất cả</button>
+    </div>
+  ` + groups.map(group => {
+    const open = !closedGroups.includes(group.id);
+    return `
+      <section class="calc-group">
+        <h2 class="calc-group-title list-group-title">
+          <button type="button" class="list-group-toggle" id="list-group-${group.id}"
+            aria-expanded="${open}" aria-controls="list-items-${group.id}" onclick="toggleListGroup('${group.id}')">
+            <span>${scoreEscape(group.title)}</span>
+            <span class="calc-group-count">${group.items.length}</span>
+            <span class="list-group-arrow" aria-hidden="true">›</span>
+          </button>
+        </h2>
+        <div id="list-items-${group.id}"${open ? '' : ' hidden'}>${open ? group.items.map(renderCard).join('') : ''}</div>
+      </section>`;
   }).join('');
 }
+
 
 // ==========================================
 // LIÊN KẾT THƯ VIỆN - v0.8.2c
@@ -1803,10 +2282,12 @@ function renderRelatedKnowledge(project, id) {
 }
 
   function openItem(id) {
+  if (!getCurrentList().some(item => item.id === id)) return;
   closeFilterPanel();
   currentItemId = id;
     document.getElementById('backBtn').style.display = 'flex';
     document.getElementById('searchWrap').style.display = 'none';
+    document.getElementById('appMain').setAttribute('data-density', 'regular');
     window.scrollTo(0, 0);
 
     if (currentProject === 'bangdiem') renderScoreV6(id);
@@ -1814,6 +2295,7 @@ function renderRelatedKnowledge(project, id) {
     if (currentProject === 'phacdo') renderProtocolDetail(id);
     if (currentProject === 'tinhlieu') renderCalcDetail(id);
     renderRelatedKnowledge(currentProject, id);
+    recordRecentItem(currentProject, id);
   }
 
  // ==========================================
@@ -1877,16 +2359,20 @@ function renderCalcDetail(id) {
         <label class="calc-field"
                for="calc_${f.id}">
 
-          ${f.label} (${f.unit})
+          ${f.label}${f.unit ? ` (${f.unit})` : ''}${f.optional ? ' – không bắt buộc' : ''}
 
-          <input
-            class="search-input"
-            id="calc_${f.id}"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            placeholder="Nhập số liệu"
-          />
+          ${f.type === 'select' ? `
+  <select class="search-input" id="calc_${f.id}">
+    <option value="">Chọn đơn vị / phương án</option>
+    ${f.options.map(o => `
+      <option value="${o.value}">${o.label}</option>
+    `).join('')}
+  </select>
+` : `
+  <input class="search-input" id="calc_${f.id}"
+    type="text" inputmode="decimal"
+    autocomplete="off" placeholder="Nhập số liệu" />
+`}
 
         </label>
 
@@ -1929,7 +2415,11 @@ function renderCalcDetail(id) {
 
     ${renderItemQuality('tinhlieu', item)}
     ${renderItemReferences(item)}
-    <div class="ref-note">Công cụ quy đổi số học; kiểm tra đơn vị, chỉ định và kết quả trước khi sử dụng.</div>
+    <div class="ref-note">
+      ${item.analysis==='blood-gas'
+    ?'Công cụ hỗ trợ diễn giải khí máu; chưa kiểm định lâm sàng. Không thay thế đánh giá của bác sĩ.'
+    :'Công cụ quy đổi số học; kiểm tra đơn vị, chỉ định và kết quả trước khi sử dụng.'}
+    </div>
 
   `;
 
@@ -1953,6 +2443,42 @@ function renderCalcDetail(id) {
 }
 
 
+function renderBloodGasResult(item,rawValues,box,copy){
+  copy.disabled=true;
+  copy.onclick=null;
+  copy.innerText='Sao chép kết quả';
+  box.style.whiteSpace='pre-wrap';
+  const r=bgAnalyze(rawValues);
+  if(r.status==='missing'||r.status==='invalid'){
+    box.textContent=(r.status==='missing'
+      ?'Cần nhập: '
+      :'Thông số không hợp lệ: ')+r.field;
+    return;
+  }
+  box.textContent=bgReportText(r);
+  if(r.status!=='ok') return;
+  const text=[
+    'SỔ TAY LÂM SÀNG v'+APP_VERSION,
+    ...qualityLines('tinhlieu',item),
+    item.title,
+    bgReportText(r),
+    ...getItemReferences(item).map(x=>
+      [x.text,x.url].filter(Boolean).join('\n')
+    )
+  ].join('\n');
+  copy.disabled=false;
+  copy.onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(text);
+      copy.innerText='Đã sao chép ✓';
+    }catch{
+      copy.innerText='Không sao chép được';
+    }
+  };
+}
+
+
+
 // ==========================================
 // XỬ LÝ VÀ HIỂN THỊ KẾT QUẢ
 // ==========================================
@@ -1967,57 +2493,35 @@ function updateCalcResult(item) {
 
   box.className = 'result-box';
 
-  const values = {};
+  const rawValues = Object.fromEntries(
+    item.fields.map(f => [
+      f.id,
+      document.getElementById('calc_' + f.id).value
+    ])
+  );
 
-  // Kiểm tra dữ liệu đầu vào
-  for (const f of item.fields) {
+  if (item.analysis === 'blood-gas') {
+  renderBloodGasResult(item, rawValues, box, copy);
+  return;
+}
+const report = calcRun(item, rawValues);
 
-    const raw = document
-      .getElementById('calc_' + f.id)
-      .value
-      .trim()
-      .replace(',', '.');
+  if (report.status !== 'ok') {
 
-    // Không tính khi chưa nhập đủ
-    if (!raw) {
+    box.textContent =
+      report.status === 'missing'
+        ? 'Nhập đầy đủ thông số để tính kết quả.'
+        : report.status === 'invalid'
+          ? 'Thông số không hợp lệ: ' + report.field
+          : 'Không tính được kết quả. Kiểm tra thông số.';
 
-      box.textContent =
-        'Nhập đầy đủ thông số để tính kết quả.';
+    return;
 
-      return;
-    }
-
-    const n = Number(raw);
-
-    // Kiểm tra giá trị hợp lệ
-    if (
-      !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw) ||
-      !Number.isFinite(n) ||
-      n <= 0 ||
-      (f.min !== undefined && n < f.min) ||
-      (f.max !== undefined && n > f.max)
-    ) {
-
-      box.textContent =
-        'Thông số không hợp lệ: ' + f.label;
-
-      return;
-    }
-
-    values[f.id] = n;
   }
 
+  const { values, results } = report;
+
   try {
-
-    // Thực hiện công thức tính
-    const results = item.calculate(values);
-
-    // Kiểm tra kết quả
-    if (!results.every(r =>
-      Number.isFinite(r.value) && r.value > 0
-    )) {
-      throw new Error('Invalid result');
-    }
 
     // Định dạng số theo tiếng Việt
     const format = n =>
@@ -2046,7 +2550,9 @@ function updateCalcResult(item) {
       item.title,
 
       ...item.fields.map(f =>
-        `${f.label}: ${format(values[f.id])} ${f.unit}`
+        `${f.label}: ${f.type === 'select'
+  ? f.options.find(o => o.value === values[f.id]).label
+  : format(values[f.id])} ${f.unit}`
       ),
 
       ...results.map(r =>
@@ -2259,6 +2765,7 @@ renderList();
       if (value === lastValue) return;
 
       lastValue = value;
+      libraryView = '';
 
       renderList();
 

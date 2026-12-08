@@ -1,9 +1,9 @@
 
 // ==========================================
-// SERVICE WORKER - v0.7.5.6
+// SERVICE WORKER - v0.8.12d
 // ==========================================
 
-const CACHE_NAME = 'lam-sang-v0-8-10d';
+const CACHE_NAME = 'lam-sang-v0-8-12d';
 
 const ASSETS = [
 
@@ -23,6 +23,8 @@ const ASSETS = [
   './protocol-catalog.js',
   './data-phacdo.js',
   './protocol-engine.js',
+  './calculation-engine.js',
+  './blood-gas-engine.js',
   './data-tinhlieu.js'
 
 ];
